@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>Monaco Mobile · proof of concept</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Proof of concept</p>
+        <h1>Monaco Mobile</h1>
+        <p>Try touch selection, drag handles, suggestions, find, and clipboard actions in the editor.</p>
+        <nav>
+          <a href="https://bribefromthehive.github.io/vjass2lua-react/">Review vJass2Lua web app</a>
+          <a href="https://github.com/BribeFromTheHive/vjass2lua-react">vJass2Lua GitHub repository</a>
+        </nav>
+      </header>
+      <section class="editor-card" aria-label="Interactive demo">
+        <div class="toolbar"><span>vJASS sample</span><button id="dispose" type="button">Dispose editor</button><button id="recreate" type="button">Recreate editor</button></div>
+        <div id="editor"></div>
+      </section>
+      <p class="hint">On a touch device, long-press a word to open the selection menu. Recreate the editor after disposing it.</p>
+    </main>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>

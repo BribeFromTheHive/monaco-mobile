@@ -1,0 +1,44 @@
+{
+  "name": "monaco-mobile",
+  "version": "0.2.1",
+  "description": "Mobile touch editing, selection handles, clipboard actions, and native completion support for Monaco Editor.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "monaco-editor": ">=0.44.0 <1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-css.mjs",
+    "build:demo": "vite build --config demo/vite.config.ts",
+    "demo": "vite --config demo/vite.config.ts --host 127.0.0.1",
+    "test:e2e": "playwright test --config playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "monaco-editor": "0.52.0",
+    "typescript": "^5.6.3",
+    "vite": "4.5.14"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BribeFromTheHive/monaco-mobile.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BribeFromTheHive/monaco-mobile/issues"
+  },
+  "homepage": "https://github.com/BribeFromTheHive/monaco-mobile#readme"
+}
