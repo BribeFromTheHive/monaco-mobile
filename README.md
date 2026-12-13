@@ -18,7 +18,6 @@ import 'monaco-mobile/style.css';
 
 const mobile = attachMonacoMobile(editor, {
   // Defaults to touch-capable devices and viewports up to 700px.
-  enabled: true,
   // Defaults to the editor's readOnly option.
   editable: true,
   onClipboardError(error, action) {
@@ -34,6 +33,8 @@ const mobile = attachMonacoMobile(editor, {
 ```
 
 The built-in menu provides word, line, and document selection, plus copy. Cut and paste are included when the editor is editable. Supply a clipboard adapter when the host needs custom permission handling. Calling `attachMonacoMobile` more than once for the same editor returns its existing controller.
+
+Set `enabled: true` to force the touch layer on for desktop testing, or `enabled: false` to turn it off. The demo leaves this option unset so mobile controls follow the device and viewport defaults. Its TypeScript sample uses Monaco's built-in TypeScript syntax support.
 
 The package does not provide language definitions or completion providers. Hosts remain responsible for their language-specific diagnostics and completion data.
 
