@@ -394,7 +394,15 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         showHandles(false);
         hideMenu();
     });
-    const onViewportChange = () => { updateHandles(); positionMenu(); };
+    let viewportRefreshFrame = 0;
+    const onViewportChange = () => {
+        window.cancelAnimationFrame(viewportRefreshFrame);
+        viewportRefreshFrame = window.requestAnimationFrame(() => {
+            viewportRefreshFrame = 0;
+            updateHandles();
+            positionMenu();
+        });
+    };
     const subscriptions = [
         editor.onDidChangeCursorSelection(onSelection), editor.onDidScrollChange(onSelection),
         editor.onDidLayoutChange(onSelection), editor.onDidChangeModel(() => { showHandles(false); hideMenu(); }),
@@ -421,6 +429,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         disposed = true;
         window.clearTimeout(menuTimer);
         if (gesture) window.clearTimeout(gesture.timer);
+        window.cancelAnimationFrame(viewportRefreshFrame);
         subscriptions.forEach((subscription) => subscription.dispose());
         node.removeEventListener('touchstart', onTouchStart, true);
         node.removeEventListener('touchmove', onTouchMove, true);
