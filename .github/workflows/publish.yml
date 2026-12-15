@@ -1,0 +1,31 @@
+name: Publish to npm
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run build
+      - run: npm run build:demo
+      - run: npm run test:e2e
+      - name: Verify release tag matches package version
+        if: github.event_name == 'push'
+        run: node -e 'process.exit(require("./package.json").version === process.env.GITHUB_REF_NAME.slice(1) ? 0 : 1)'
+      - run: npm publish
