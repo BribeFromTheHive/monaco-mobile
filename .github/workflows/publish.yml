@@ -27,5 +27,6 @@ jobs:
       - run: npm run test:e2e
       - name: Verify release tag matches package version
         if: github.event_name == 'push'
-        run: node -e 'process.exit(require("./package.json").version === process.env.GITHUB_REF_NAME.slice(1) ? 0 : 1)'
+        run: |
+          node -e 'process.exit(require("./package.json").version === process.env.GITHUB_REF_NAME.slice(1) ? 0 : 1)'
       - run: npm publish
