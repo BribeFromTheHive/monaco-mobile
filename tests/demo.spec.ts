@@ -154,7 +154,19 @@ test('selection handles stay aligned after page scroll and a late editor layout 
   await page.evaluate(({ x, y }) => {
     const surface = document.querySelector<HTMLElement>('#editor .view-lines');
     if (!surface) throw new Error('Could not find the Monaco text surface.');
-    surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: x, clientY: y }));
+    const touch = { clientX: x, clientY: y } as Touch;
+    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
+    Object.defineProperty(start, 'touches', { value: [touch] });
+    surface.dispatchEvent(start);
+  }, point);
+  await page.waitForTimeout(500);
+  await page.evaluate(({ x, y }) => {
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
+    if (!surface) throw new Error('Could not find the Monaco text surface.');
+    const touch = { clientX: x, clientY: y } as Touch;
+    const end = new Event('touchend', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [touch] } });
+    surface.dispatchEvent(end);
   }, point);
   const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
   const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
