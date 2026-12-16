@@ -20,6 +20,18 @@ const mobile = attachMonacoMobile(editor, {
   // Defaults to touch-capable devices and viewports up to 700px.
   // Defaults to the editor's readOnly option.
   editable: true,
+  // Optional. Add host actions that can be enabled dynamically.
+  customActions: () => [{
+    id: 'wrap-selection',
+    label: 'Wrap selection',
+    isEnabled: (_editor, selection) => Boolean(selection && !selection.isEmpty()),
+    run(editor, selection) {
+      if (!selection) return;
+      editor.executeEdits('wrap-selection', [{ range: selection, text: `call(${editor.getModel()?.getValueInRange(selection) ?? ''})` }]);
+    },
+  }],
+  // Defaults to true; provide IDs to include specific registered Monaco actions.
+  editorActions: ['editor.action.formatDocument'],
   onClipboardError(error, action) {
     console.error(`Clipboard ${action} failed`, error);
   },
@@ -32,7 +44,9 @@ const mobile = attachMonacoMobile(editor, {
 // Call mobile.dispose() if you detach the mobile layer before disposing Monaco.
 ```
 
-The built-in menu provides word, line, and document selection, plus copy. Cut and paste are included when the editor is editable. Supply a clipboard adapter when the host needs custom permission handling. Calling `attachMonacoMobile` more than once for the same editor returns its existing controller.
+The built-in menu provides word, line, and document selection, plus copy, cut, paste, and delete when the selection, editability, and clipboard allow them. After **Select word**, **Select line**, or **Select all**, the menu refreshes for the new selection so clipboard actions are immediately available. Supply a partial clipboard adapter when the host needs custom permission handling.
+
+By default, supported actions returned by Monaco are appended to the mobile menu. Use `editorActions: false` to disable them, or pass an array/a callback of action IDs to include a specific set. Explicit IDs also let a host action appear only when its `isSupported()` precondition passes. `customActions` accepts an array or a callback that is reevaluated when the menu renders; each custom action can supply an `isEnabled` predicate and receives the current editor and selection. Call `mobile.refresh()` after host state changes that affect custom action availability. Built-in menu commands are filtered from Monaco's actions to avoid duplicate entries. Calling `attachMonacoMobile` more than once for the same editor returns its existing controller.
 
 Set `enabled: true` to force the touch layer on for desktop testing, or `enabled: false` to turn it off. The demo leaves this option unset so mobile controls follow the device and viewport defaults. Its TypeScript sample uses Monaco's built-in TypeScript syntax support.
 
@@ -48,6 +62,6 @@ npm run demo
 npm pack --dry-run
 ```
 
-The Playwright demo checks menu rendering, line selection, clipboard adapter behavior, and cleanup when the editor is disposed. These checks are an early proof of concept suite, not broad device certification. The host app has separate Android Chromium, iOS WebKit, and Firefox touch regression tests.
+The Playwright demo checks menu rendering, selection commands that keep the menu open, copy/cut/paste/delete enablement, configured host actions, Monaco action preconditions, clipboard adapter behavior, and cleanup when the editor is disposed. These checks are an early proof of concept suite, not broad device certification. The host app has separate Android Chromium, iOS WebKit, and Firefox touch regression tests.
 
 MIT licensed.

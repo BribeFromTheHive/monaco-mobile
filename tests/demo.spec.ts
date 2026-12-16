@@ -42,6 +42,17 @@ async function openMenuWithLongPressWithoutSelection(page: import('@playwright/t
   });
 }
 
+async function findMenuActionAcrossPages(page: import('@playwright/test').Page, label: string) {
+  for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
+    const action = page.getByRole('menuitem', { name: label, exact: true });
+    if (await action.count()) return true;
+    const more = page.getByRole('button', { name: 'More actions' });
+    if (!(await more.count())) return false;
+    await more.click();
+  }
+  throw new Error(`Could not find menu action ${label} within 100 pages.`);
+}
+
 test('demo boots with Monaco and disposes its mobile controls', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -85,6 +96,7 @@ test('an existing single-line selection puts copy first and omits select word', 
   await expect(page.getByRole('menuitem', { name: 'Cut' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Select word' })).toHaveCount(0);
   await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Select line' })).toBeVisible();
 });
 
@@ -96,6 +108,7 @@ test('a multi-line selection omits select line', async ({ page }) => {
   await expect(page.getByRole('menuitem', { name: 'Select word' })).toHaveCount(0);
   await page.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Select line' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Select all' })).toBeVisible();
 });
 
@@ -110,6 +123,130 @@ test('editor context menu exposes mobile selection actions', async ({ page }) =>
   await page.getByRole('menuitem', { name: 'Select line' }).click();
   const selection = await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty());
   expect(selection).toBe(false);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toHaveCount(1);
+  await page.getByRole('menuitem', { name: 'Copy' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoClipboard)).toContain('type Greeting');
+});
+
+test('select word and select all keep the menu open for copying the new selection', async ({ page }) => {
+  await page.goto('/');
+  await openMenuWithLongPressWithoutSelection(page);
+  await page.getByRole('menuitem', { name: 'Select word' }).click();
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Copy' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoClipboard)).toBe('greet');
+
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    editor.setPosition({ lineNumber: 3, column: 9 });
+    const visible = editor.getScrolledVisiblePosition({ lineNumber: 3, column: 9 });
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines')!;
+    const bounds = node.getBoundingClientRect();
+    if (!visible) throw new Error('Could not locate the Select all menu target.');
+    surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true,
+      clientX: bounds.left + visible.left + 2, clientY: bounds.top + visible.top + visible.height / 2 }));
+  });
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Select all' }).click();
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Copy' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoClipboard)).toContain('console.log(greet("Monaco Mobile"))');
+});
+
+test('menu actions follow read-only state and include Delete for editable selections', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+  await page.evaluate(() => { window.demoEditor.updateOptions({ readOnly: true }); window.demoMobile.refresh(); });
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Cut' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Paste' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0);
+
+  await page.evaluate(() => { window.demoEditor.updateOptions({ readOnly: false }); window.demoMobile.refresh(); });
+  await expect(page.getByRole('menuitem', { name: 'Cut' })).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).not.toContain('greet:');
+});
+
+test('cut and paste apply the current selection through the configured clipboard', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('menuitem', { name: 'Cut' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoClipboard)).toBe('greet');
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).not.toContain('greet:');
+
+  await page.goto('/');
+  await page.evaluate(() => window.demoClipboard = 'hello');
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Paste' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toContain('const hello:');
+});
+
+test('clipboard actions stay hidden when the host has no clipboard adapter', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await page.evaluate(() => window.demoMobileWithoutClipboard());
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Cut' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Paste' })).toHaveCount(0);
+});
+
+test('ordinary tap outside the selection still deselects and closes the menu', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const position = { lineNumber: 3, column: 31 };
+    const visible = editor.getScrolledVisiblePosition(position);
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
+    const bounds = document.querySelector<HTMLElement>('#editor .monaco-editor')?.getBoundingClientRect();
+    if (!visible || !surface || !bounds) throw new Error('Could not locate the deselection tap target.');
+    const target = document.elementFromPoint(bounds.left + visible.left, bounds.top + visible.top + visible.height / 2) as Element;
+    const touch = { identifier: 1, target, clientX: bounds.left + visible.left, clientY: bounds.top + visible.top + visible.height / 2 } as Touch;
+    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(start, { touches: { value: [touch] }, targetTouches: { value: [touch] }, changedTouches: { value: [touch] } });
+    target.dispatchEvent(start);
+    const end = new Event('touchend', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [touch] } });
+    target.dispatchEvent(end);
+  });
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toHaveCount(0);
+});
+
+test('configured mobile actions update dynamically and Monaco actions honor preconditions', async ({ page }) => {
+  await page.goto('/');
+  const noSelectionSupportsHostAction = await page.evaluate(() => window.demoEditor.getAction('demo.mobile-host-action')?.isSupported());
+  expect(noSelectionSupportsHostAction).toBeFalsy();
+
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  const supportedHostAction = await page.evaluate(() => window.demoEditor.getAction('demo.mobile-host-action')?.isSupported());
+  expect(supportedHostAction).toBe(true);
+  await page.evaluate(() => window.demoConfiguredActionEnabled = true);
+  await page.evaluate(() => window.demoMobile.refresh());
+
+  expect(await findMenuActionAcrossPages(page, 'Configured action')).toBe(true);
+  await page.getByRole('menuitem', { name: 'Configured action' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoConfiguredActionSelection)).toBe('greet');
+
+  expect(await findMenuActionAcrossPages(page, 'Host Monaco action')).toBe(true);
+  await page.getByRole('menuitem', { name: 'Host Monaco action' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoMonacoActionSelection)).toBe('greet');
 });
 
 test('clipboard action uses the configured adapter and selected text', async ({ page }) => {
