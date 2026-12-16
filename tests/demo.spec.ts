@@ -53,7 +53,8 @@ test('demo boots with Monaco and disposes its mobile controls', async ({ page })
     surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: bounds.left + 12, clientY: bounds.top + 12 }));
   });
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
-  await expect(page.locator('[data-testid="touch-selection-handle-start"]')).toBeVisible();
+  await expect(page.locator('[data-testid^="touch-selection-handle-"]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
   await page.evaluate(() => window.demoEditor.dispose());
   await expect(page.locator('[data-testid^="touch-selection-handle-"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toHaveCount(0);
@@ -141,6 +142,8 @@ test('selection handles stay aligned after page scroll and a late editor layout 
     const startOffset = model.getValue().indexOf('greet');
     const startPosition = model.getPositionAt(startOffset);
     const endPosition = model.getPositionAt(startOffset + 'greet'.length);
+    editor.setSelection({ startLineNumber: startPosition.lineNumber, startColumn: startPosition.column,
+      endLineNumber: endPosition.lineNumber, endColumn: endPosition.column });
     const start = editor.getScrolledVisiblePosition(startPosition);
     const end = editor.getScrolledVisiblePosition(endPosition);
     if (!start || !end) throw new Error('The sample word is not visible in the Monaco demo.');
