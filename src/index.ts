@@ -53,6 +53,7 @@ const duplicateEditorActionIds = new Set([
     'editor.action.selectAll', 'editor.action.clipboardCopyAction', 'editor.action.clipboardCutAction',
     'editor.action.clipboardPasteAction', 'editor.action.deleteLeft',
 ]);
+const excludedEditorActionIds = new Set(['editor.action.resetSuggestSize']);
 const inside = (position: MonacoMobilePosition, selection: Selection) => {
     const afterStart = position.lineNumber > selection.startLineNumber ||
         (position.lineNumber === selection.startLineNumber && position.column >= selection.startColumn);
@@ -175,8 +176,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 anchorBottom = bounds.top + Math.max(start.top + start.height, end.top + end.height);
             }
         }
-        const above = anchorTop - box.height - 8;
-        const below = anchorBottom + 8;
+        const above = anchorTop - box.height - 16;
+        const below = anchorBottom + 16;
         const y = above >= top + 8 ? above : below + box.height <= top + height - 8
             ? below : Math.max(top + 8, Math.min(top + height - box.height - 8, above));
         const x = Math.max(left + 8, Math.min(left + width - box.width - 8, menuAnchor.x));
@@ -218,7 +219,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             .filter((action) => {
                 if (seenEditorActionIds.has(action.id)) return false;
                 seenEditorActionIds.add(action.id);
-                return !duplicateEditorActionIds.has(action.id) && Boolean(action.label?.trim()) &&
+                return !duplicateEditorActionIds.has(action.id) && !excludedEditorActionIds.has(action.id) && Boolean(action.label?.trim()) &&
                     !mobileLabels.has(action.label.trim().toLocaleLowerCase()) && action.isSupported();
             })
             .map((action) => ({ id: `monaco:${action.id}`, label: action.label, editorAction: action }));

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Improve mobile suggestions and selection menu placement
+
+- **Issue:** [BribeFromTheHive/monaco-mobile#3](https://github.com/BribeFromTheHive/monaco-mobile/issues/3)
+  reports missing TypeScript completions, a selection handle one line above
+  `greet` after interacting with suggestions, and a menu too close to selected
+  text.
+- **Change:** Load Monaco's TypeScript language service with Vite workers in
+  the demo so Trigger Suggest provides console members. Move the mobile menu
+  16 px from selected text and omit Monaco's “Reset Suggest Widget Size”
+  utility action from the selection menu.
+- **Regression:** Before the TypeScript service was loaded, Trigger Suggest
+  returned only word-based results and no console methods. Before menu spacing
+  changed, the focused placement test measured an 8 px gap. The tests now check
+  mobile-menu Trigger Suggest with `console.log`, `console.error`, and filtered
+  `console.warn`, the suggest-then-dismiss-then-double-tap `greet` sequence,
+  correct handle line, 16 px menu clearance, and omission of Reset Suggest
+  Widget Size. The one-line handle offset itself did not reproduce locally;
+  the combined iPhone WebKit sequence verifies the handles against the selected
+  text after the suggestion widget closes.
+- **Results:** `npm run test:e2e -- --workers=1` passed all 16 iPhone 13 WebKit
+  tests. `npm run build` and `npm run build:demo` passed; the demo build
+  reported the existing nested-CSS and large-bundle warnings.
+
 ### Show real Monaco actions in the demo
 
 - **Issue:** The issue #3 follow-up clarified that the goal is to surface

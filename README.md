@@ -50,7 +50,7 @@ By default, supported actions returned by Monaco are appended to the mobile menu
 
 This is Monaco action discovery, not a copy of the desktop right-click menu. Monaco's public action API exposes supported editor actions, while an action's `contextMenuGroupId` only describes whether an action should appear in that menu and its group; `getSupportedActions()` does not provide the desktop menu's complete rendered inventory. The VS Code menu also contains workbench and extension commands (for example, Chat, source actions, and file history) that do not belong to a standalone Monaco editor. Register editor actions or pass host commands through `customActions` when your application owns them. The demo uses Monaco's supported actions by default and includes a real host action, **Wrap selection**, to show how applications can add their own behavior.
 
-Set `enabled: true` to force the touch layer on for desktop testing, or `enabled: false` to turn it off. The demo leaves this option unset so mobile controls follow the device and viewport defaults. Its TypeScript sample uses Monaco's built-in TypeScript syntax support.
+Set `enabled: true` to force the touch layer on for desktop testing, or `enabled: false` to turn it off. The demo leaves this option unset so mobile controls follow the device and viewport defaults. Its TypeScript sample includes Monaco's TypeScript language service and worker, so Trigger Suggest can offer completions such as `console.log`, `console.warn`, and `console.error`.
 
 The package does not provide language definitions or completion providers. Hosts remain responsible for their language-specific diagnostics and completion data.
 

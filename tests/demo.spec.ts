@@ -44,6 +44,11 @@ async function openMenuWithLongPressWithoutSelection(page: import('@playwright/t
 
 async function findMenuActionAcrossPages(page: import('@playwright/test').Page, label: string) {
   for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
+    const previous = page.getByRole('button', { name: 'Previous actions' });
+    if (!(await previous.count())) break;
+    await previous.click();
+  }
+  for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
     const action = page.getByRole('menuitem', { name: label, exact: true });
     if (await action.count()) return true;
     const more = page.getByRole('button', { name: 'More actions' });
@@ -128,6 +133,45 @@ test('editor context menu exposes mobile selection actions', async ({ page }) =>
   await expect(page.getByRole('menuitem', { name: 'Copy' })).toHaveCount(1);
   await page.getByRole('menuitem', { name: 'Copy' }).click();
   await expect.poll(() => page.evaluate(() => window.demoClipboard)).toContain('type Greeting');
+});
+
+test('demo TypeScript suggestions provide console methods for Trigger Suggest', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    editor.setValue('console.');
+    editor.setPosition({ lineNumber: 1, column: 9 });
+    editor.focus();
+  });
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getAction('editor.action.triggerSuggest')?.isSupported()),
+    { timeout: 15_000 }).toBe(true);
+
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const position = { lineNumber: 1, column: 9 };
+    const visible = editor.getScrolledVisiblePosition(position);
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
+    if (!visible || !node || !surface) throw new Error('Could not locate the console completion position.');
+    const bounds = node.getBoundingClientRect();
+    surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true,
+      clientX: bounds.left + visible.left, clientY: bounds.top + visible.top + visible.height / 2 }));
+  });
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  expect(await findMenuActionAcrossPages(page, 'Trigger Suggest')).toBe(true);
+  await page.getByRole('menuitem', { name: 'Trigger Suggest' }).click();
+  const suggestions = page.locator('.suggest-widget');
+  await expect(suggestions).toBeVisible();
+  await expect(suggestions).toContainText('log', { timeout: 15_000 });
+  await expect(suggestions).toContainText('error');
+
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    editor.setValue('console.w');
+    editor.setPosition({ lineNumber: 1, column: 10 });
+    editor.getAction('editor.action.triggerSuggest')?.run();
+  });
+  await expect(suggestions).toContainText('warn', { timeout: 15_000 });
 });
 
 test('select word and select all keep the menu open for copying the new selection', async ({ page }) => {
@@ -230,6 +274,21 @@ test('ordinary tap outside the selection still deselects and closes the menu', a
 
 test('a double tap still selects the same word after the editor moves when the keyboard opens', async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const model = editor.getModel()!;
+    model.setValue(`${model.getValue()}\nconsole.`);
+    editor.setPosition({ lineNumber: model.getLineCount(), column: 9 });
+    editor.focus();
+  });
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getAction('editor.action.triggerSuggest')?.isSupported()),
+    { timeout: 15_000 }).toBe(true);
+  await page.evaluate(() => window.demoEditor.getAction('editor.action.triggerSuggest')?.run());
+  const suggestions = page.locator('.suggest-widget');
+  await expect(suggestions).toContainText('log', { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await expect(suggestions).not.toBeVisible();
+
   const tapWord = async () => page.evaluate(() => {
     const editor = window.demoEditor;
     const model = editor.getModel();
@@ -279,8 +338,11 @@ test('a double tap still selects the same word after the editor moves when the k
     return {
       startHandleX: startHandle.getBoundingClientRect().left + 22,
       endHandleX: endHandle.getBoundingClientRect().left + 22,
+      startHandleY: startHandle.getBoundingClientRect().top + 22,
+      endHandleY: endHandle.getBoundingClientRect().top + 22,
       expectedStartX: bounds.left + start.left,
       expectedEndX: bounds.left + end.left,
+      expectedHandleY: bounds.top + start.top + start.height + 17,
       menu: menu.getBoundingClientRect().toJSON(),
       wordTop: bounds.top + start.top,
       wordBottom: bounds.top + start.top + start.height,
@@ -288,15 +350,16 @@ test('a double tap still selects the same word after the editor moves when the k
   });
   expect(Math.abs(placement.startHandleX - placement.expectedStartX)).toBeLessThan(3);
   expect(Math.abs(placement.endHandleX - placement.expectedEndX)).toBeLessThan(3);
-  expect(placement.menu.bottom).toBeLessThanOrEqual(placement.wordTop + 1);
-  expect(placement.menu.bottom).toBeGreaterThan(placement.wordTop - 100);
-  expect(placement.menu.top).toBeGreaterThan(placement.wordBottom - 120);
+  expect(Math.abs(placement.startHandleY - placement.expectedHandleY)).toBeLessThan(4);
+  expect(Math.abs(placement.endHandleY - placement.expectedHandleY)).toBeLessThan(4);
+  expect(placement.wordTop - placement.menu.bottom).toBeGreaterThanOrEqual(16);
 });
 
 test('configured mobile actions update dynamically and Monaco actions honor preconditions', async ({ page }) => {
   await page.goto('/');
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  expect(await findMenuActionAcrossPages(page, 'Reset Suggest Widget Size')).toBe(false);
   await expect(page.getByRole('menuitem', { name: 'Host Monaco action' })).toHaveCount(0);
   const supportedMonacoAction = await page.evaluate(() => window.demoEditor.getSupportedActions()
     .find((action) => action.isSupported())?.label);
