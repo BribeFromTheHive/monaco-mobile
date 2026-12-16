@@ -31,7 +31,7 @@ async function openMenuWithLongPressWithoutSelection(page: import('@playwright/t
     Object.defineProperty(start, 'touches', { value: [touch] });
     surface.dispatchEvent(start);
   });
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(800);
   await page.evaluate(() => {
     const surface = document.querySelector<HTMLElement>('#editor .view-lines');
     if (!surface) throw new Error('Could not locate the Monaco text surface.');
@@ -425,7 +425,7 @@ test('selection handles stay aligned after page scroll and a late editor layout 
     Object.defineProperty(start, 'touches', { value: [touch] });
     surface.dispatchEvent(start);
   }, point);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(800);
   await page.evaluate(({ x, y }) => {
     const surface = document.querySelector<HTMLElement>('#editor .view-lines');
     if (!surface) throw new Error('Could not find the Monaco text surface.');
