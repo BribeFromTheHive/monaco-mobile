@@ -15,7 +15,7 @@ export type MonacoMobileOptions = {
     enabled?: boolean;
     /** Whether the editor accepts text edits. Defaults to Monaco's readOnly option. */
     editable?: boolean;
-    /** Replace the built-in action pages. Actions are shown in this order, two per page. */
+    /** Replace the built-in actions. Selection-specific actions are filtered and clipboard actions are promoted when selected text exists. */
     actions?: MonacoMobileAction[];
     /** Override clipboard access; useful for permission-aware host applications. */
     clipboard?: Pick<Clipboard, 'readText' | 'writeText'>;
@@ -36,6 +36,7 @@ const attachedEditors = new WeakMap<Editor, MonacoMobileController>();
 const actionLabels: Record<MonacoMobileAction, string> = {
     word: 'Select word', line: 'Select line', all: 'Select all', copy: 'Copy', cut: 'Cut', paste: 'Paste',
 };
+const actionSymbols: Partial<Record<MonacoMobileAction, string>> = { copy: '▢', cut: '✂', paste: '▣' };
 const inside = (position: MonacoMobilePosition, selection: Selection) => {
     const afterStart = position.lineNumber > selection.startLineNumber ||
         (position.lineNumber === selection.startLineNumber && position.column >= selection.startColumn);
@@ -59,7 +60,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
 
     const editable = options.editable ?? !editor.getRawOptions().readOnly;
     const clipboard = options.clipboard ?? (typeof navigator !== 'undefined' ? navigator.clipboard : undefined);
-    const actions = (options.actions ?? defaultActions).filter((action) => editable || (action !== 'cut' && action !== 'paste'));
+    const configuredActions = (options.actions ?? defaultActions).filter((action) => editable || (action !== 'cut' && action !== 'paste'));
     const touchMenu = document.createElement('div');
     touchMenu.className = 'touch-selection-menu';
     touchMenu.setAttribute('aria-label', 'Text selection actions');
@@ -168,7 +169,19 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     };
     const renderMenu = () => {
         touchMenu.replaceChildren();
-        const pages = Math.ceil(actions.length / 2);
+        const selection = editor.getSelection();
+        const hasSelection = !!selection && !selection.isEmpty();
+        const actions = configuredActions.filter((action) => {
+            if (!hasSelection && (action === 'copy' || action === 'cut')) return false;
+            if (hasSelection && action === 'word') return false;
+            if (hasSelection && selection && selection.startLineNumber !== selection.endLineNumber && action === 'line') return false;
+            return true;
+        });
+        const orderedActions = hasSelection
+            ? [...(['copy', 'cut', 'paste'] as const).filter((action) => actions.includes(action)),
+                ...actions.filter((action) => action !== 'copy' && action !== 'cut' && action !== 'paste')]
+            : actions;
+        const pages = Math.ceil(orderedActions.length / 2);
         const items = document.createElement('div');
         items.className = 'touch-selection-menu-items';
         items.setAttribute('role', 'menu');
@@ -189,8 +202,21 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             previous.setAttribute('aria-label', 'Previous actions');
             touchMenu.appendChild(previous);
         }
-        for (const action of actions.slice(menuPage * 2, menuPage * 2 + 2)) {
-            items.appendChild(addButton(actionLabels[action], () => { void runAction(action); }));
+        for (const action of orderedActions.slice(menuPage * 2, menuPage * 2 + 2)) {
+            const button = addButton(actionLabels[action], () => { void runAction(action); });
+            button.setAttribute('aria-label', actionLabels[action]);
+            const symbol = actionSymbols[action];
+            if (symbol) {
+                button.replaceChildren();
+                const icon = document.createElement('span');
+                icon.textContent = symbol;
+                icon.setAttribute('aria-hidden', 'true');
+                icon.className = 'touch-selection-menu-icon';
+                const text = document.createElement('span');
+                text.textContent = actionLabels[action];
+                button.append(icon, text);
+            }
+            items.appendChild(button);
         }
         touchMenu.appendChild(items);
         if (menuPage < pages - 1) {
@@ -244,6 +270,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             setRange({ lineNumber: 1, column: 1 }, { lineNumber: lines, column: model.getLineMaxColumn(lines) });
         } else {
             const selection = editor.getSelection();
+            if ((action === 'copy' || action === 'cut') && (!selection || selection.isEmpty())) {
+                hideMenu();
+                requestAnimationFrame(() => { menuInteraction = false; });
+                return;
+            }
             const text = selection ? model.getValueInRange(selection) : '';
             let succeeded = true;
             try {
@@ -251,10 +282,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                     if (!clipboard) throw new Error('Clipboard API is unavailable in this context.');
                     await clipboard.writeText(text);
                     if (action === 'cut' && selection && !selection.isEmpty()) editor.executeEdits('monaco-mobile-cut', [{ range: selection, text: '' }]);
-                } else if (action === 'paste' && selection) {
+                } else if (action === 'paste') {
                     if (!clipboard) throw new Error('Clipboard API is unavailable in this context.');
                     const pasted = await clipboard.readText();
-                    editor.executeEdits('monaco-mobile-paste', [{ range: selection, text: pasted, forceMoveMarkers: true }]);
+                    const range = selection && !selection.isEmpty() ? selection : editor.getSelection();
+                    if (range) editor.executeEdits('monaco-mobile-paste', [{ range, text: pasted, forceMoveMarkers: true }]);
                 }
             } catch (error) {
                 succeeded = false;
@@ -283,8 +315,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             if (gesture !== current || current.moved || !current.position) return;
             current.longPressed = true;
             const selection = editor.getSelection();
-            if (!selection || selection.isEmpty()) selectWord(current.position);
-            else showHandles(true);
+            if (selection && !selection.isEmpty()) showHandles(true);
             openMenuAfter(current.position, current.x, current.y);
         }, 480);
         gesture = current;
@@ -345,7 +376,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (!position) return;
         event.preventDefault();
         event.stopPropagation();
-        if (editor.getSelection()?.isEmpty()) selectWord(position);
         openMenuAfter(position, event.clientX, event.clientY);
     };
     const onPointerMove = (event: PointerEvent) => {

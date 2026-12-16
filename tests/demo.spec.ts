@@ -2,6 +2,46 @@ import { expect, test } from '@playwright/test';
 
 const demoUrl = process.env.MONACO_MOBILE_DEMO_URL ?? 'http://127.0.0.1:4179/';
 
+async function dispatchContextMenuForSelection(page: import('@playwright/test').Page, startLineNumber: number, startColumn: number, endLineNumber: number, endColumn: number) {
+  await page.evaluate(({ startLineNumber, startColumn, endLineNumber, endColumn }) => {
+    const editor = window.demoEditor;
+    editor.setSelection({ startLineNumber, startColumn, endLineNumber, endColumn });
+    const position = { lineNumber: startLineNumber, column: startColumn };
+    const visible = editor.getScrolledVisiblePosition(position);
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
+    if (!visible || !node || !surface) throw new Error('Could not locate the selected text in Monaco.');
+    const bounds = node.getBoundingClientRect();
+    surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true,
+      clientX: bounds.left + visible.left + 2, clientY: bounds.top + visible.top + visible.height / 2 }));
+  }, { startLineNumber, startColumn, endLineNumber, endColumn });
+}
+
+async function openMenuWithLongPressWithoutSelection(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const position = { lineNumber: 3, column: 9 };
+    const visible = editor.getScrolledVisiblePosition(position);
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
+    if (!visible || !node || !surface) throw new Error('Could not locate the Monaco long-press target.');
+    const bounds = node.getBoundingClientRect();
+    const touch = { clientX: bounds.left + visible.left + 2, clientY: bounds.top + visible.top + visible.height / 2 } as Touch;
+    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
+    Object.defineProperty(start, 'touches', { value: [touch] });
+    surface.dispatchEvent(start);
+  });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
+    if (!surface) throw new Error('Could not locate the Monaco text surface.');
+    const touch = { clientX: 0, clientY: 0 } as Touch;
+    const end = new Event('touchend', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [touch] } });
+    surface.dispatchEvent(end);
+  });
+}
+
 test('demo boots with Monaco and disposes its mobile controls', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -18,6 +58,40 @@ test('demo boots with Monaco and disposes its mobile controls', async ({ page })
   await expect(page.locator('[data-testid^="touch-selection-handle-"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('a normal long-press without a selection omits copy and cut', async ({ page }) => {
+  await page.goto('/');
+  await openMenuWithLongPressWithoutSelection(page);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Select word' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Select line' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Cut' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
+});
+
+test('an existing single-line selection puts copy first and omits select word', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 9, 3, 14);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  const firstAction = page.getByRole('menuitem').first();
+  await expect(firstAction).toHaveAccessibleName('Copy');
+  await expect(page.getByRole('menuitem', { name: 'Cut' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Select word' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Select line' })).toBeVisible();
+});
+
+test('a multi-line selection omits select line', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 9, 4, 17);
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  await expect(page.getByRole('menuitem').first()).toHaveAccessibleName('Copy');
+  await expect(page.getByRole('menuitem', { name: 'Select word' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Select line' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Select all' })).toBeVisible();
 });
 
 test('editor context menu exposes mobile selection actions', async ({ page }) => {
@@ -53,7 +127,6 @@ test('clipboard action uses the configured adapter and selected text', async ({ 
     surface.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: x, clientY: y }));
   }, selectedWordPoint);
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
-  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Copy' }).click();
   await expect.poll(() => page.evaluate(() => window.demoClipboard)).toBe('greet');
 });
