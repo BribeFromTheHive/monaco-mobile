@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Keep double-tap selection attached to text after viewport movement
+
+- **Issue:** [BribeFromTheHive/monaco-mobile#3](https://github.com/BribeFromTheHive/monaco-mobile/issues/3)
+  reports iPhone double-taps that miss selection after the keyboard shifts the
+  page and selection controls that appear detached from the selected word.
+- **Change:** Match consecutive taps by Monaco's word range instead of screen
+  coordinates, which can move when the mobile keyboard changes the viewport.
+  The current tap still supplies the menu's screen anchor; the regression also
+  checks handle and menu placement after the editor moves between taps.
+- **Regression:** The focused Playwright command
+  `npx playwright test --config playwright.config.ts -g "double tap still selects" --workers=1`
+  failed before the fix because the
+  selection remained empty after a 72 px editor movement between taps. It passed
+  after the fix, including handle alignment and menu proximity to the word.
+  `npm run test:e2e -- --workers=1` then passed all 15 iPhone 13 WebKit tests.
+- **Build:** `npm run build` and `npm run build:demo` passed; the demo build
+  reported the existing nested-CSS and large-bundle warnings.
+- **Other report:** The initial cached-load syntax-highlighting symptom was
+  not reproducible in the local demo. The demo bundles Monaco's TypeScript
+  language contribution and starts the editor in TypeScript mode; keep this
+  observation open for a device reproduction.
+
 ### Keep the mobile edit menu open after selection
 
 - **Issue:** [BribeFromTheHive/monaco-mobile#3](https://github.com/BribeFromTheHive/monaco-mobile/issues/3)

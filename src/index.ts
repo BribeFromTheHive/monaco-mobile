@@ -98,7 +98,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
 
     let disposed = false;
     let gesture: Gesture | null = null;
-    let tapSequence: { x: number; y: number; at: number; count: number } | null = null;
+    let tapSequence: { position: MonacoMobilePosition; at: number; count: number } | null = null;
     let drag: Drag | null = null;
     let menuAnchor: { x: number; y: number; position: MonacoMobilePosition } | null = null;
     let menuPage = 0;
@@ -431,7 +431,12 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (!touch || Math.hypot(touch.clientX - current.x, touch.clientY - current.y) > 10) return;
         const now = Date.now();
         const previous = tapSequence;
-        const same = previous && now - previous.at < 600 && Math.hypot(touch.clientX - previous.x, touch.clientY - previous.y) < 28;
+        const model = editor.getModel();
+        const previousWord = previous && model?.getWordAtPosition(previous.position);
+        const currentWord = model?.getWordAtPosition(current.position);
+        const same = previous && now - previous.at < 600 && previousWord && currentWord
+            && previous.position.lineNumber === current.position.lineNumber
+            && previousWord.startColumn === currentWord.startColumn && previousWord.endColumn === currentWord.endColumn;
         const count = same ? previous.count + 1 : 1;
         const selection = editor.getSelection();
         if (selection && !selection.isEmpty() && !inside(current.position, selection)) {
@@ -447,7 +452,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             tapSequence = null;
             return;
         }
-        tapSequence = { x: touch.clientX, y: touch.clientY, at: now, count };
+        tapSequence = { position: current.position, at: now, count };
     };
     const onPointerDown = (event: PointerEvent) => {
         if (event.pointerType !== 'touch') return;

@@ -228,6 +228,71 @@ test('ordinary tap outside the selection still deselects and closes the menu', a
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toHaveCount(0);
 });
 
+test('a double tap still selects the same word after the editor moves when the keyboard opens', async ({ page }) => {
+  await page.goto('/');
+  const tapWord = async () => page.evaluate(() => {
+    const editor = window.demoEditor;
+    const model = editor.getModel();
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
+    if (!model || !node || !surface) throw new Error('Could not locate Monaco for the tap test.');
+    const offset = model.getValue().indexOf('greet');
+    const position = model.getPositionAt(offset + 2);
+    const visible = editor.getScrolledVisiblePosition(position);
+    if (!visible) throw new Error('The sample word is not visible.');
+    const bounds = node.getBoundingClientRect();
+    const touch = { clientX: bounds.left + visible.left, clientY: bounds.top + visible.top + visible.height / 2 } as Touch;
+    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
+    Object.defineProperty(start, 'touches', { value: [touch] });
+    surface.dispatchEvent(start);
+    const end = new Event('touchend', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [touch] } });
+    surface.dispatchEvent(end);
+  });
+
+  await tapWord();
+  await page.evaluate(() => {
+    const editorNode = document.querySelector<HTMLElement>('#editor');
+    if (!editorNode) throw new Error('Could not locate the editor to simulate keyboard viewport movement.');
+    editorNode.style.transform = 'translateY(72px)';
+  });
+  await tapWord();
+
+  await expect.poll(() => page.evaluate(() => {
+    const selection = window.demoEditor.getSelection();
+    return selection && window.demoEditor.getModel()?.getValueInRange(selection);
+  })).toBe('greet');
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
+  const placement = await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const model = editor.getModel();
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
+    const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]');
+    const menu = document.querySelector<HTMLElement>('[data-testid="touch-selection-menu"]');
+    const selection = editor.getSelection();
+    if (!model || !node || !startHandle || !endHandle || !menu || !selection) throw new Error('Selection controls were not rendered.');
+    const bounds = node.getBoundingClientRect();
+    const start = editor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn });
+    const end = editor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn });
+    if (!start || !end) throw new Error('Could not locate selected text.');
+    return {
+      startHandleX: startHandle.getBoundingClientRect().left + 22,
+      endHandleX: endHandle.getBoundingClientRect().left + 22,
+      expectedStartX: bounds.left + start.left,
+      expectedEndX: bounds.left + end.left,
+      menu: menu.getBoundingClientRect().toJSON(),
+      wordTop: bounds.top + start.top,
+      wordBottom: bounds.top + start.top + start.height,
+    };
+  });
+  expect(Math.abs(placement.startHandleX - placement.expectedStartX)).toBeLessThan(3);
+  expect(Math.abs(placement.endHandleX - placement.expectedEndX)).toBeLessThan(3);
+  expect(placement.menu.bottom).toBeLessThanOrEqual(placement.wordTop + 1);
+  expect(placement.menu.bottom).toBeGreaterThan(placement.wordTop - 100);
+  expect(placement.menu.top).toBeGreaterThan(placement.wordBottom - 120);
+});
+
 test('configured mobile actions update dynamically and Monaco actions honor preconditions', async ({ page }) => {
   await page.goto('/');
   const noSelectionSupportsHostAction = await page.evaluate(() => window.demoEditor.getAction('demo.mobile-host-action')?.isSupported());
