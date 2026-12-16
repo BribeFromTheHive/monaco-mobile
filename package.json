@@ -1,6 +1,6 @@
 {
   "name": "monaco-mobile",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Mobile touch editing, selection handles, clipboard actions, and native completion support for Monaco Editor.",
   "license": "MIT",
   "type": "module",
