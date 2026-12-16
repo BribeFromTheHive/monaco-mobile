@@ -70,6 +70,10 @@ test('a normal long-press without a selection omits copy and cut', async ({ page
   await expect(page.getByRole('menuitem', { name: 'Copy' })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Cut' })).toHaveCount(0);
   expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
+  const caret = await page.evaluate(() => window.demoEditor.getPosition());
+  expect(caret?.lineNumber).toBe(3);
+  expect(caret?.column).toBeGreaterThanOrEqual(8);
+  expect(caret?.column).toBeLessThan(12);
 });
 
 test('an existing single-line selection puts copy first and omits select word', async ({ page }) => {

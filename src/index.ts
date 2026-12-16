@@ -316,6 +316,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             current.longPressed = true;
             const selection = editor.getSelection();
             if (selection && !selection.isEmpty()) showHandles(true);
+            else editor.setPosition(current.position, 'monaco-mobile-caret');
             openMenuAfter(current.position, current.x, current.y);
         }, 480);
         gesture = current;
@@ -376,6 +377,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (!position) return;
         event.preventDefault();
         event.stopPropagation();
+        const selection = editor.getSelection();
+        if (!selection || selection.isEmpty()) editor.setPosition(position, 'monaco-mobile-caret');
         openMenuAfter(position, event.clientX, event.clientY);
     };
     const onPointerMove = (event: PointerEvent) => {
