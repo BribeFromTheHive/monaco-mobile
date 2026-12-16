@@ -31,7 +31,7 @@ async function openMenuWithLongPressWithoutSelection(page: import('@playwright/t
     Object.defineProperty(start, 'touches', { value: [touch] });
     surface.dispatchEvent(start);
   });
-  await page.waitForTimeout(800);
+  await page.clock.runFor(800);
   await page.evaluate(() => {
     const surface = document.querySelector<HTMLElement>('#editor .view-lines');
     if (!surface) throw new Error('Could not locate the Monaco text surface.');
@@ -78,6 +78,7 @@ test('demo boots with Monaco and disposes its mobile controls', async ({ page })
 });
 
 test('a normal long-press without a selection omits copy and cut', async ({ page }) => {
+  await page.clock.install();
   await page.goto('/');
   await openMenuWithLongPressWithoutSelection(page);
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
@@ -175,6 +176,7 @@ test('demo TypeScript suggestions provide console methods for Trigger Suggest', 
 });
 
 test('select word and select all keep the menu open for copying the new selection', async ({ page }) => {
+  await page.clock.install();
   await page.goto('/');
   await openMenuWithLongPressWithoutSelection(page);
   await page.getByRole('menuitem', { name: 'Select word' }).click();
@@ -401,6 +403,7 @@ test('clipboard action uses the configured adapter and selected text', async ({ 
 });
 
 test('selection handles stay aligned after page scroll and a late editor layout shift', async ({ page }) => {
+  await page.clock.install();
   await page.goto('/');
   const point = await page.evaluate(() => {
     const editor = window.demoEditor;
@@ -427,7 +430,7 @@ test('selection handles stay aligned after page scroll and a late editor layout 
     Object.defineProperty(start, 'touches', { value: [touch] });
     surface.dispatchEvent(start);
   }, point);
-  await page.waitForTimeout(800);
+  await page.clock.runFor(800);
   await page.evaluate(({ x, y }) => {
     const surface = document.querySelector<HTMLElement>('#editor .view-lines');
     if (!surface) throw new Error('Could not find the Monaco text surface.');

@@ -25,10 +25,10 @@
 - **Results:** `npm run test:e2e -- --workers=1` passed all 16 iPhone 13 WebKit
   tests. `npm run build` and `npm run build:demo` passed; the demo build
   reported the existing nested-CSS and large-bundle warnings.
-- **CI follow-up:** The first hosted run exposed three flaky synthetic
-  long-press tests: they released at 500 ms against a 480 ms timer. Increase
-  the synthetic hold to 800 ms so slow CI scheduling cannot cancel the gesture
-  timer before it fires.
+- **CI follow-up:** Hosted WebKit did not consistently fire the long-press
+  timer when the tests used a wall-clock hold, even after extending it. Use
+  Playwright's fake clock to advance 800 ms deterministically after synthetic
+  touchstart; the three affected long-press/selection tests pass locally.
 
 ### Show real Monaco actions in the demo
 
