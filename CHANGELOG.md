@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Show real Monaco actions in the demo
+
+- **Issue:** The issue #3 follow-up clarified that the goal is to surface
+  Monaco's available editor actions, not a demo-only action named “Host Monaco
+  action” or a claim that the package can reproduce VS Code's full context menu.
+- **Change:** Remove the fake action and use Monaco's supported actions in the
+  demo. Document the boundary between standalone Monaco actions and VS Code
+  workbench/extension commands, which the Monaco API does not expose as a full
+  context-menu inventory. Replace the generic host placeholder with a real
+  **Wrap selection** example.
+- **Regression:** `npx playwright test --config playwright.config.ts -g "configured mobile actions update dynamically" --workers=1`
+  failed before the change because the demo exposed only its explicitly
+  registered placeholder action. It now verifies that a supported Monaco
+  action appears, the placeholder does not, and the dynamic Wrap selection
+  action edits the selected text. `npm run test:e2e -- --workers=1` passed all
+  15 iPhone 13 WebKit tests afterward.
+- **Build:** `npm run build` and `npm run build:demo` passed; the demo build
+  reported the existing nested-CSS and large-bundle warnings.
+
 ### Keep double-tap selection attached to text after viewport movement
 
 - **Issue:** [BribeFromTheHive/monaco-mobile#3](https://github.com/BribeFromTheHive/monaco-mobile/issues/3)

@@ -12,20 +12,18 @@ let mobile: ReturnType<typeof attachMonacoMobile>;
 function createEditor() {
   editor = monaco.editor.create(mount, { value: sample, language: 'typescript', theme: 'vs-dark', automaticLayout: true,
     minimap: { enabled: false }, quickSuggestions: { other: true, comments: false, strings: false }, suggestOnTriggerCharacters: true });
-  editor.addAction({ id: 'demo.mobile-host-action', label: 'Host Monaco action', precondition: 'editorHasSelection',
-    contextMenuGroupId: '9_cutcopypaste', run: (activeEditor) => {
-      const selection = activeEditor.getSelection();
-      window.demoMonacoActionSelection = selection && activeEditor.getModel()
-        ? activeEditor.getModel()!.getValueInRange(selection) : '';
-    } });
   mobile = attachMonacoMobile(editor, { clipboard: {
     async readText() { return window.demoClipboard; },
     async writeText(text) { window.demoClipboard = text; },
-  }, customActions: () => [{ id: 'demo-configured-action', label: 'Configured action',
-    isEnabled: () => window.demoConfiguredActionEnabled,
-    run: (activeEditor, selection) => { window.demoConfiguredActionSelection = selection && activeEditor.getModel()
-      ? activeEditor.getModel()!.getValueInRange(selection) : ''; } }],
-  editorActions: () => ['demo.mobile-host-action'] });
+  }, customActions: () => [{ id: 'demo-wrap-selection', label: 'Wrap selection',
+    isEnabled: () => window.demoWrapSelectionEnabled,
+    run: (activeEditor, selection) => {
+      const model = activeEditor.getModel();
+      if (selection && model) activeEditor.executeEdits('demo-wrap-selection', [{
+        range: selection, text: `(${model.getValueInRange(selection)})`,
+      }]);
+    } }],
+  editorActions: true });
   window.demoEditor = editor;
   window.demoMobile = mobile;
   window.demoMobileWithoutClipboard = () => {
@@ -49,8 +47,6 @@ declare global {
     demoMobile: ReturnType<typeof attachMonacoMobile>;
     demoMobileWithoutClipboard: () => void;
     demoClipboard: string;
-    demoConfiguredActionEnabled: boolean;
-    demoConfiguredActionSelection: string;
-    demoMonacoActionSelection: string;
+    demoWrapSelectionEnabled: boolean;
   }
 }

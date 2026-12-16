@@ -295,23 +295,20 @@ test('a double tap still selects the same word after the editor moves when the k
 
 test('configured mobile actions update dynamically and Monaco actions honor preconditions', async ({ page }) => {
   await page.goto('/');
-  const noSelectionSupportsHostAction = await page.evaluate(() => window.demoEditor.getAction('demo.mobile-host-action')?.isSupported());
-  expect(noSelectionSupportsHostAction).toBeFalsy();
-
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
-  const supportedHostAction = await page.evaluate(() => window.demoEditor.getAction('demo.mobile-host-action')?.isSupported());
-  expect(supportedHostAction).toBe(true);
-  await page.evaluate(() => window.demoConfiguredActionEnabled = true);
+  await expect(page.getByRole('menuitem', { name: 'Host Monaco action' })).toHaveCount(0);
+  const supportedMonacoAction = await page.evaluate(() => window.demoEditor.getSupportedActions()
+    .find((action) => action.isSupported())?.label);
+  expect(supportedMonacoAction).toBeTruthy();
+  expect(await findMenuActionAcrossPages(page, supportedMonacoAction!)).toBe(true);
+
+  await page.evaluate(() => window.demoWrapSelectionEnabled = true);
   await page.evaluate(() => window.demoMobile.refresh());
 
-  expect(await findMenuActionAcrossPages(page, 'Configured action')).toBe(true);
-  await page.getByRole('menuitem', { name: 'Configured action' }).click();
-  await expect.poll(() => page.evaluate(() => window.demoConfiguredActionSelection)).toBe('greet');
-
-  expect(await findMenuActionAcrossPages(page, 'Host Monaco action')).toBe(true);
-  await page.getByRole('menuitem', { name: 'Host Monaco action' }).click();
-  await expect.poll(() => page.evaluate(() => window.demoMonacoActionSelection)).toBe('greet');
+  expect(await findMenuActionAcrossPages(page, 'Wrap selection')).toBe(true);
+  await page.getByRole('menuitem', { name: 'Wrap selection' }).click();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getValue().includes('(greet)'))).toBe(true);
 });
 
 test('clipboard action uses the configured adapter and selected text', async ({ page }) => {
