@@ -32,7 +32,7 @@ function createEditor() {
         range: selection, text: `(${model.getValueInRange(selection)})`,
       }]);
     } }],
-  editorActions: true });
+  editorActions: () => [...editor.getSupportedActions().map((action) => action.id), 'editor.action.startFindReplaceAction'] });
   window.demoEditor = editor;
   window.demoMobile = mobile;
   window.demoMobileWithoutClipboard = () => {

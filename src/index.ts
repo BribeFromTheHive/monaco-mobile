@@ -48,7 +48,12 @@ const attachedEditors = new WeakMap<Editor, MonacoMobileController>();
 const actionLabels: Record<MonacoMobileAction, string> = {
     word: 'Select word', line: 'Select line', all: 'Select all', copy: 'Copy', cut: 'Cut', paste: 'Paste', delete: 'Delete',
 };
-const actionSymbols: Partial<Record<MonacoMobileAction, string>> = { copy: '▢', cut: '✂', paste: '▣', delete: '⌫' };
+const actionIcons: Partial<Record<MonacoMobileAction, string>> = {
+    copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/>',
+    cut: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="m8 8 12 12M8 16 20 4"/>',
+    paste: '<rect x="5" y="5" width="14" height="17" rx="2"/><path d="M9 5V3h6v2M9 12h6M9 16h6"/>',
+    delete: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/>',
+};
 const duplicateEditorActionIds = new Set([
     'editor.action.selectAll', 'editor.action.clipboardCopyAction', 'editor.action.clipboardCutAction',
     'editor.action.clipboardPasteAction', 'editor.action.deleteLeft',
@@ -178,9 +183,15 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         }
         const above = anchorTop - box.height - 16;
         const below = anchorBottom + 16;
-        const y = above >= top + 8 ? above : below + box.height <= top + height - 8
-            ? below : Math.max(top + 8, Math.min(top + height - box.height - 8, above));
         const x = Math.max(left + 8, Math.min(left + width - box.width - 8, menuAnchor.x));
+        const clampY = (value: number) => Math.max(top + 8, Math.min(top + height - box.height - 8, value));
+        const findWidget = node.querySelector<HTMLElement>('.find-widget');
+        const widget = findWidget && getComputedStyle(findWidget).display !== 'none' ? findWidget.getBoundingClientRect() : undefined;
+        const overlapsWidget = (y: number) => Boolean(widget && x < widget.right && x + box.width > widget.left
+            && y < widget.bottom && y + box.height > widget.top);
+        const candidates = [above, below].filter((value) => value >= top + 8 && value + box.height <= top + height - 8);
+        const clearCandidate = candidates.map(clampY).find((value) => !overlapsWidget(value));
+        const y = clearCandidate ?? (above >= top + 8 ? clampY(above) : clampY(below));
         touchMenu.style.left = `${x}px`;
         touchMenu.style.top = `${y}px`;
     };
@@ -248,13 +259,18 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         for (const entry of entries.slice(menuPage * 2, menuPage * 2 + 2)) {
             const button = addButton(entry.label, () => { void runMenuEntry(entry); });
             button.setAttribute('aria-label', entry.label);
-            const symbol = entry.icon ?? (entry.mobileAction ? actionSymbols[entry.mobileAction] : undefined);
-            if (symbol) {
+            const iconMarkup = entry.mobileAction ? actionIcons[entry.mobileAction] : undefined;
+            if (iconMarkup || entry.icon) {
                 button.replaceChildren();
-                const icon = document.createElement('span');
-                icon.textContent = symbol;
+                const icon = iconMarkup
+                    ? document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+                    : document.createElement('span');
+                if (iconMarkup) {
+                    icon.setAttribute('viewBox', '0 0 24 24');
+                    icon.innerHTML = iconMarkup;
+                } else icon.textContent = entry.icon ?? '';
                 icon.setAttribute('aria-hidden', 'true');
-                icon.className = 'touch-selection-menu-icon';
+                icon.setAttribute('class', 'touch-selection-menu-icon');
                 const text = document.createElement('span');
                 text.textContent = entry.label;
                 button.append(icon, text);
@@ -383,6 +399,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             }
             editor.focus();
             await entry.editorAction.run();
+        }
+        if (node.querySelector<HTMLElement>('.find-widget')?.getBoundingClientRect().height) {
+            hideMenu();
+            requestAnimationFrame(() => { menuInteraction = false; });
+            return;
         }
         editor.focus();
         if (menuAnchor) {
@@ -525,6 +546,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     };
     const onBlur = () => requestAnimationFrame(() => {
         if (menuAnchor || menuInteraction || editor.hasTextFocus()) return;
+        if (node.querySelector<HTMLElement>('.find-widget')?.getBoundingClientRect().height) {
+            if (editor.getSelection() && !editor.getSelection()!.isEmpty()) showHandles(true);
+            return;
+        }
         showHandles(false);
         hideMenu();
     });

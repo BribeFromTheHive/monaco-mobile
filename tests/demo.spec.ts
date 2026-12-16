@@ -95,7 +95,7 @@ test('a normal long-press without a selection omits copy and cut', async ({ page
 
 test('an existing single-line selection puts copy first and omits select word', async ({ page }) => {
   await page.goto('/');
-  await dispatchContextMenuForSelection(page, 3, 9, 3, 14);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeVisible();
   const firstAction = page.getByRole('menuitem').first();
   await expect(firstAction).toHaveAccessibleName('Copy');
@@ -116,6 +116,56 @@ test('a multi-line selection omits select line', async ({ page }) => {
   await expect(page.getByRole('menuitem', { name: 'Select line' })).toHaveCount(0);
   await page.getByRole('button', { name: 'More actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Select all' })).toBeVisible();
+});
+
+test('clipboard action icons use one monochrome vector style on mobile', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+  for (const label of ['Copy', 'Cut', 'Paste', 'Delete']) {
+    expect(await findMenuActionAcrossPages(page, label), `Could not find ${label}; current menu: ${await page.getByRole('menuitem').allTextContents()}`).toBe(true);
+    const item = page.getByRole('menuitem', { name: label, exact: true });
+    await expect(item.locator('svg.touch-selection-menu-icon')).toHaveCount(1);
+    const style = await item.locator('svg').evaluate((svg) => ({
+      size: svg.getBoundingClientRect().width,
+      stroke: getComputedStyle(svg).stroke,
+      width: getComputedStyle(svg).strokeWidth,
+    }));
+    expect(style.size).toBe(20);
+    expect(style.stroke).not.toBe('none');
+    expect(style.width).toBe('1.8px');
+  }
+});
+
+test('Replace keeps the selected word handles and closes the floating menu', async ({ page }) => {
+  await page.goto('/');
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+  expect(await findMenuActionAcrossPages(page, 'Replace'), `Current menu: ${await page.getByRole('menuitem').allTextContents()}`).toBe(true);
+  await page.getByRole('menuitem', { name: 'Replace', exact: true }).click();
+  const widget = page.locator('#editor .find-widget');
+  await expect(widget).toBeVisible();
+  await expect(page.locator('[data-testid="touch-selection-menu"]')).toBeHidden();
+  await expect(page.locator('[data-testid="touch-selection-handle-start"]')).toBeVisible();
+  await expect(page.locator('[data-testid="touch-selection-handle-end"]')).toBeVisible();
+  const alignment = await page.evaluate(() => {
+    const selection = window.demoEditor.getSelection()!;
+    const start = window.demoEditor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn })!;
+    const end = window.demoEditor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn })!;
+    const editorBounds = document.querySelector<HTMLElement>('#editor .monaco-editor')!.getBoundingClientRect();
+    return { startX: editorBounds.left + start.left, endX: editorBounds.left + end.left,
+      startY: editorBounds.top + start.top + start.height + 17, endY: editorBounds.top + end.top + end.height + 17 };
+  });
+  const [startHandle, endHandle] = await Promise.all([
+    page.locator('[data-testid="touch-selection-handle-start"]').boundingBox(),
+    page.locator('[data-testid="touch-selection-handle-end"]').boundingBox(),
+  ]);
+  expect(startHandle).not.toBeNull();
+  expect(endHandle).not.toBeNull();
+  expect(Math.abs(startHandle!.x + startHandle!.width / 2 - alignment.startX)).toBeLessThan(8);
+  expect(Math.abs(endHandle!.x + endHandle!.width / 2 - alignment.endX)).toBeLessThan(8);
+  expect(Math.abs(startHandle!.y + startHandle!.height / 2 - alignment.startY)).toBeLessThan(4);
+  expect(Math.abs(endHandle!.y + endHandle!.height / 2 - alignment.endY)).toBeLessThan(4);
 });
 
 test('editor context menu exposes mobile selection actions', async ({ page }) => {
