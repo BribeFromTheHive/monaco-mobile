@@ -18,9 +18,10 @@
   mobile-menu Trigger Suggest with `console.log`, `console.error`, and filtered
   `console.warn`, the suggest-then-dismiss-then-double-tap `greet` sequence,
   correct handle line, 16 px menu clearance, and omission of Reset Suggest
-  Widget Size. The one-line handle offset itself did not reproduce locally;
-  the combined iPhone WebKit sequence verifies the handles against the selected
-  text after the suggestion widget closes.
+  Widget Size. A new focus-triggered 72 px editor shift reproduced the stale
+  touch-coordinate bug: the old ordering left the double-tap selection empty.
+  Reading Monaco's position before focusing the editor made the same test pass
+  and kept the handles on the selected line after the suggestion widget closes.
 - **Results:** `npm run test:e2e -- --workers=1` passed all 16 iPhone 13 WebKit
   tests. `npm run build` and `npm run build:demo` passed; the demo build
   reported the existing nested-CSS and large-bundle warnings.

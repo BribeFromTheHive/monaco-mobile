@@ -288,6 +288,13 @@ test('a double tap still selects the same word after the editor moves when the k
   await expect(suggestions).toContainText('log', { timeout: 15_000 });
   await page.keyboard.press('Escape');
   await expect(suggestions).not.toBeVisible();
+  await page.evaluate(() => {
+    const node = document.querySelector<HTMLElement>('#editor');
+    const input = document.querySelector<HTMLTextAreaElement>('#editor textarea.inputarea');
+    if (!node || !input) throw new Error('Could not locate Monaco to simulate keyboard focus movement.');
+    input.blur();
+    input.addEventListener('focus', () => { node.style.transform = 'translateY(72px)'; }, { once: true });
+  });
 
   const tapWord = async () => page.evaluate(() => {
     const editor = window.demoEditor;
@@ -310,11 +317,6 @@ test('a double tap still selects the same word after the editor moves when the k
   });
 
   await tapWord();
-  await page.evaluate(() => {
-    const editorNode = document.querySelector<HTMLElement>('#editor');
-    if (!editorNode) throw new Error('Could not locate the editor to simulate keyboard viewport movement.');
-    editorNode.style.transform = 'translateY(72px)';
-  });
   await tapWord();
 
   await expect.poll(() => page.evaluate(() => {

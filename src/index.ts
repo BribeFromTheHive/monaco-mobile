@@ -399,9 +399,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const touch = event.touches[0];
         const target = event.target instanceof Element ? event.target : null;
         if (!touch || !target || target.closest('.minimap, .scrollbar, .margin, .suggest-widget, .monaco-editor-hover, .monaco-editor-overlaymessage, .touch-selection-menu, .touch-selection-handle')) return;
+        const position = getPosition(touch.clientX, touch.clientY);
         focusEditor();
         hideMenu();
-        const position = getPosition(touch.clientX, touch.clientY);
         const current: Gesture = { x: touch.clientX, y: touch.clientY, position, moved: false, longPressed: false, timer: 0 };
         current.timer = window.setTimeout(() => {
             if (gesture !== current || current.moved || !current.position) return;
