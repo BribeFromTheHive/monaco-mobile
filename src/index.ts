@@ -356,7 +356,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const previousRowCount = ribbonRowCount;
         const wasAtBottom = previousRowCount > 2 && ribbonWindowStart >= previousRowCount - 2;
         if (!compact) ribbonRowCount = tops.length;
-        if (ribbonWindowStart === 0 && ribbonRowCount > 2 && !touchMenu.dataset.ribbonInitialized) {
+        const firstPagedLayout = previousRowCount <= 2 && ribbonRowCount > 2 && ribbonWindowStart === 0;
+        if (firstPagedLayout || (ribbonWindowStart === 0 && ribbonRowCount > 2 && !touchMenu.dataset.ribbonInitialized)) {
             ribbonWindowStart = ribbonRowCount - 2;
             touchMenu.dataset.ribbonInitialized = 'true';
         }

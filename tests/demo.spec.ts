@@ -180,7 +180,7 @@ async function findMenuActionAcrossPages(page: import('@playwright/test').Page, 
 test('demo boots with Monaco and disposes its mobile controls', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
+  await page.goto(demoUrl);
   await expect(page.locator('.monaco-editor')).toBeVisible();
   await dispatchContextMenuAtCaret(page);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
@@ -194,7 +194,7 @@ test('demo boots with Monaco and disposes its mobile controls', async ({ page })
 });
 
 test('disposing the ribbon restores host context-menu and padding options', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => window.demoEditor.updateOptions({
     contextmenu: true, padding: { top: 28, bottom: 12 },
   }));
@@ -211,7 +211,7 @@ test('disposing the ribbon restores host context-menu and padding options', asyn
 
 test('a normal long-press without a selection omits copy and cut', async ({ page }) => {
   await page.clock.install();
-  await page.goto('/');
+  await page.goto(demoUrl);
   await openMenuWithLongPressWithoutSelection(page);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await page.getByRole('button', { name: 'More actions' }).tap();
@@ -228,7 +228,7 @@ test('a normal long-press without a selection omits copy and cut', async ({ page
 });
 
 test('an existing single-line selection puts copy first and omits select word', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   const firstAction = page.getByRole('button', { name: 'Copy' });
@@ -241,7 +241,7 @@ test('an existing single-line selection puts copy first and omits select word', 
 });
 
 test('a multi-line selection omits select line', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 9, 4, 17);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
@@ -254,7 +254,7 @@ test('a multi-line selection omits select line', async ({ page }) => {
 });
 
 test('clipboard action icons use one monochrome vector style on mobile', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
@@ -271,7 +271,7 @@ test('clipboard action icons use one monochrome vector style on mobile', async (
 });
 
 test('Replace keeps the selected word handles and docks the stock widget below the ribbon', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await page.getByRole('tab', { name: 'Find' }).tap();
@@ -325,7 +325,7 @@ test('Replace keeps the selected word handles and docks the stock widget below t
 });
 
 test('selection handles switch orientation after an endpoint crosses the fixed endpoint', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('tab', { name: 'Select' }).tap();
   await (await bringRibbonCommandIntoViewport(page, 'After')).tap({ force: true });
@@ -352,7 +352,7 @@ test('selection handles switch orientation after an endpoint crosses the fixed e
 });
 
 test('ribbon mode switches preserve selection and scroll state', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   const before = await page.evaluate(() => ({
@@ -380,7 +380,7 @@ test('ribbon mode switches preserve selection and scroll state', async ({ page }
 });
 
 test('Select ribbon switches independent edges and applies character and word changes at both endpoints', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await page.getByRole('tab', { name: 'Select' }).tap();
@@ -429,7 +429,7 @@ test('Select ribbon switches independent edges and applies character and word ch
 });
 
 test('shrinking either selection edge clamps at the opposite endpoint', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 8);
   await page.getByRole('tab', { name: 'Select' }).tap();
   await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap({ force: true });
@@ -443,7 +443,7 @@ test('shrinking either selection edge clamps at the opposite endpoint', async ({
 });
 
 test('Select tab exposes a toggleable edge mode and no-selection cursor controls', async ({ page }, testInfo) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('tab', { name: 'Select' }).tap();
   const selection = await page.evaluate(() => window.demoEditor.getSelection());
@@ -510,7 +510,7 @@ test('Select tab exposes a toggleable edge mode and no-selection cursor controls
 });
 
 test('ribbon auto-hide keeps focused controls visible and manual collapse reversible', async ({ page }, testInfo) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   await page.getByRole('button', { name: 'More actions' }).tap();
   await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
@@ -701,7 +701,7 @@ test('latest mobile regression checklist: outside taps, touch scroll, compact an
 });
 
 test('More exposes commands without requiring horizontal swipe', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.getByRole('button', { name: 'More actions' }).tap();
   const overflow = page.locator('.monaco-mobile-ribbon-overflow');
   await expect(overflow).toBeVisible();
@@ -974,7 +974,7 @@ test('ribbon wraps and its collapse control pages wrapped rows', async ({ page }
 });
 
 test('showRibbon supports explicit cursor-only movement in Select mode', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => {
     window.demoEditor.setPosition({ lineNumber: 3, column: 9 });
     window.demoMobile.showRibbon('before');
@@ -992,7 +992,7 @@ test('showRibbon supports explicit cursor-only movement in Select mode', async (
 });
 
 test('Indent uses Monaco Tab and Untab actions on a multiline selection', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   const originalLines = await page.evaluate(() => [window.demoEditor.getModel()!.getLineContent(3), window.demoEditor.getModel()!.getLineContent(4)]);
   const indentText = await page.evaluate(() => window.demoEditor.getModel()!.getOptions().insertSpaces
     ? ' '.repeat(window.demoEditor.getModel()!.getOptions().indentSize) : '\t');
@@ -1027,7 +1027,7 @@ test('Indent uses Monaco Tab and Untab actions on a multiline selection', async 
 });
 
 test('Find keyboard shortcut and ribbon controls share Monaco search, Replace All, and undo', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.evaluate(() => window.demoEditor.focus());
   await page.keyboard.press('Control+f');
@@ -1069,7 +1069,7 @@ test('Find keyboard shortcut and ribbon controls share Monaco search, Replace Al
 });
 
 test('read-only editors keep search while preventing ribbon edits and replacement', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => {
     window.demoEditor.updateOptions({ readOnly: true });
     window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
@@ -1088,7 +1088,7 @@ test('read-only editors keep search while preventing ribbon edits and replacemen
 });
 
 test('ribbon selection commands select a word and all text without dismissing the ribbon', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => {
     window.demoEditor.setPosition({ lineNumber: 3, column: 9 });
     window.demoMobile.showRibbon('edit');
@@ -1105,7 +1105,7 @@ test('ribbon selection commands select a word and all text without dismissing th
 });
 
 test('Rename Symbol is available only with a provider and uses Monaco rename UI', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => {
     const editor = window.demoEditor;
     window.demoMonaco.editor.setModelLanguage(editor.getModel()!, 'plaintext');
@@ -1140,7 +1140,7 @@ test('Rename Symbol is available only with a provider and uses Monaco rename UI'
 });
 
 test('editor context menu exposes mobile selection actions', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuAtCaret(page);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await expect(page.locator('.context-view:visible')).toHaveCount(0);
@@ -1158,7 +1158,7 @@ test('editor context menu exposes mobile selection actions', async ({ page }) =>
 });
 
 test('demo TypeScript suggestions provide console methods for Trigger Suggest', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => {
     const editor = window.demoEditor;
     editor.setValue('console.');
@@ -1198,7 +1198,7 @@ test('demo TypeScript suggestions provide console methods for Trigger Suggest', 
 
 test('select word and select all keep the menu open for copying the new selection', async ({ page }) => {
   await page.clock.install();
-  await page.goto('/');
+  await page.goto(demoUrl);
   await openMenuWithLongPressWithoutSelection(page);
   await page.getByRole('button', { name: 'More actions' }).tap();
   await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
@@ -1230,7 +1230,7 @@ test('select word and select all keep the menu open for copying the new selectio
 });
 
 test('menu actions follow read-only state and include Delete for editable selections', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
@@ -1250,13 +1250,13 @@ test('menu actions follow read-only state and include Delete for editable select
 });
 
 test('cut and paste apply the current selection through the configured clipboard', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('button', { name: 'Cut' }).tap();
   await expect.poll(() => page.evaluate(() => window.demoClipboard)).toBe('greet');
   await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).not.toContain('greet:');
 
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => window.demoClipboard = 'hello');
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('button', { name: 'More actions' }).tap();
@@ -1266,7 +1266,7 @@ test('cut and paste apply the current selection through the configured clipboard
 });
 
 test('clipboard actions stay hidden when the host has no clipboard adapter', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await page.evaluate(() => window.demoMobileWithoutClipboard());
@@ -1277,7 +1277,7 @@ test('clipboard actions stay hidden when the host has no clipboard adapter', asy
 });
 
 test('ordinary tap outside the selection deselects while keeping the ribbon available', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await page.evaluate(() => {
@@ -1301,7 +1301,7 @@ test('ordinary tap outside the selection deselects while keeping the ribbon avai
 });
 
 test('a double tap still selects the same word after the editor moves when the keyboard opens', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.evaluate(() => {
     const editor = window.demoEditor;
     const model = editor.getModel()!;
@@ -1387,7 +1387,7 @@ test('a double tap still selects the same word after the editor moves when the k
 });
 
 test('configured mobile actions update dynamically and Monaco actions honor preconditions', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   expect(await findMenuActionAcrossPages(page, 'Reset Suggest Widget Size')).toBe(false);
@@ -1407,7 +1407,7 @@ test('configured mobile actions update dynamically and Monaco actions honor prec
 });
 
 test('clipboard action uses the configured adapter and selected text', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await page.getByRole('button', { name: 'More actions' }).tap();
@@ -1417,7 +1417,7 @@ test('clipboard action uses the configured adapter and selected text', async ({ 
 
 test('selection handles stay aligned after page scroll and a late editor layout shift', async ({ page }) => {
   await page.clock.install();
-  await page.goto('/');
+  await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('tab', { name: 'Select' }).tap();
   await expect(page.getByRole('button', { name: 'Move left' })).toBeVisible();
