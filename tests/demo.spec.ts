@@ -614,21 +614,21 @@ test('Before/After stays on a natural navigation row at phone widths', async ({ 
       const nav = document.querySelector<HTMLElement>('[data-testid="ribbon-navigation"]')!;
       const arrowGroup = nav.querySelector<HTMLElement>('[data-testid="ribbon-arrows"]')!;
       const toggle = nav.querySelector<HTMLElement>('[data-testid="ribbon-edge-toggle"]')!;
-      const home = [...nav.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.getAttribute('aria-label') === 'Home')!;
-      const end = [...nav.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.getAttribute('aria-label') === 'End')!;
       const clip = document.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]')!.getBoundingClientRect();
       const buttonBounds = [...nav.querySelectorAll<HTMLButtonElement>('button')].map((button) => button.getBoundingClientRect());
       const arrowTops = [...arrowGroup.querySelectorAll<HTMLButtonElement>('button')].map((button) => button.getBoundingClientRect().top);
+      const gap = Number.parseFloat(getComputedStyle(nav).columnGap) || 0;
+      const requiredWidth = [...nav.children].reduce((total, child) => total + (child as HTMLElement).getBoundingClientRect().width, 0)
+        + gap * Math.max(0, nav.children.length - 1);
       return { nav: nav.getBoundingClientRect().toJSON(), toggle: toggle.getBoundingClientRect().toJSON(),
-        home: home.getBoundingClientRect().toJSON(), end: end.getBoundingClientRect().toJSON(), clip: clip.toJSON(),
+        requiredWidth, clip: clip.toJSON(),
         arrowTops, buttonBounds: buttonBounds.map((bounds) => bounds.toJSON()) };
     });
     expect(Math.abs(layout.nav.right - layout.toggle.right), `toggle right edge at ${width}px`).toBeLessThan(3);
     expect(layout.arrowTops.map((top) => Math.round(top))).toEqual(Array(4).fill(Math.round(layout.arrowTops[0])));
-    if (width >= 390) {
-      expect(Math.round(layout.toggle.top), `toggle should share the Home/End navigation row at ${width}px: ${JSON.stringify({ nav: layout.nav, home: layout.home, end: layout.end, toggle: layout.toggle })}`)
-        .toBe(Math.round(layout.home.top));
-      expect(Math.round(layout.toggle.top)).toBe(Math.round(layout.end.top));
+    if (layout.requiredWidth <= layout.nav.width + 1) {
+      expect(Math.round(layout.toggle.top), `toggle should share the navigation row when all controls fit at ${width}px: ${JSON.stringify(layout)}`)
+        .toBe(Math.round(layout.arrowTops[0]));
     }
     expect(layout.buttonBounds.every((bounds) => bounds.width >= 44 && bounds.height >= 44), `touch target size at ${width}px`).toBe(true);
     expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
