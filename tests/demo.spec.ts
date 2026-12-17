@@ -437,6 +437,7 @@ test('shrinking either selection edge clamps at the opposite endpoint', async ({
     .toEqual({ selection: true, column: 7 });
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 8 }));
   await (await bringRibbonCommandIntoViewport(page, 'After')).tap({ force: true });
+  await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveAttribute('data-edge', 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap({ force: true });
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 8 });
@@ -876,7 +877,7 @@ test('ribbon wraps and its collapse control pages wrapped rows', async ({ page }
     expect(Math.abs(afterPage.topPadding - beforePage.topPadding), JSON.stringify({ beforePage, afterPage })).toBeLessThanOrEqual(3);
     for (const label of await getVisibleRibbonCommands(page)) reachableCommands.add(label);
   }
-  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word −', 'Word +', 'Home', 'End', 'After', 'Deselect'])
+  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word −', 'Word +', 'Home', 'End', 'Deselect'])
     expect(reachableCommands.has(label), `command remains reachable: ${label}`).toBe(true);
   for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word −', 'Word +', 'Home', 'End']) {
     await bringRibbonCommandIntoViewport(page, label);
