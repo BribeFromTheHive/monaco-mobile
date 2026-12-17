@@ -75,6 +75,8 @@
 }
 
 .monaco-mobile-ribbon-modes {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   flex: 0 0 42px;
@@ -93,6 +95,24 @@
   width: 44px;
   min-width: 44px;
   padding: 6px;
+}
+.monaco-mobile-ribbon-button.ribbon-page {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 6px;
+}
+.monaco-mobile-ribbon-button.ribbon-page:disabled { opacity: .42; }
+.monaco-mobile-ribbon-button .ribbon-control-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 .monaco-mobile-ribbon-button.find-close span {
   position: absolute;
@@ -115,7 +135,7 @@
   scrollbar-width: none;
 }
 .monaco-mobile-ribbon-tabs::-webkit-scrollbar { display: none; }
-.monaco-mobile-ribbon-viewport { position: relative; z-index: 1; width: 100%; min-width: 0; max-height: 104px; overflow: hidden; }
+.monaco-mobile-ribbon-viewport { position: relative; z-index: 3; width: 100%; min-width: 0; max-height: 45px; margin-top: 4px; overflow: hidden; }
 .monaco-mobile-ribbon-content {
   position: relative;
   display: flex;
@@ -152,20 +172,24 @@
 }
 .monaco-mobile-ribbon-overflow {
   position: absolute;
-  top: calc(100% - 1px);
+  top: 46px;
   left: -7px;
   right: -7px;
-  z-index: 40;
+  z-index: 2147483647;
   display: flex;
   align-items: center;
   flex: 0 0 auto;
   min-width: 0;
   min-height: 48px;
+  max-height: 48px;
+  box-sizing: border-box;
   flex-wrap: wrap;
-  padding: 4px 6px;
+  padding: 1px 6px;
   gap: 4px;
   overflow-x: hidden;
-  overflow-y: visible;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border: 1px solid var(--ribbon-border);
   border-top: 0;
   border-radius: 0 0 12px 12px;
@@ -195,11 +219,27 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.monaco-mobile-ribbon-button[hidden] { display: none; }
 .monaco-mobile-ribbon-button.command {
   border-color: var(--ribbon-border);
   background: color-mix(in srgb, var(--monaco-mobile-foreground) 3%, transparent);
 }
 .monaco-mobile-ribbon-button.command:hover { background: var(--ribbon-hover); }
+.monaco-mobile-ribbon-button.icon-only span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+.monaco-mobile-ribbon-button.navigation-icon {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px;
+}
 .monaco-mobile-ribbon-button:focus-visible { outline: 2px solid var(--ribbon-selected); outline-offset: -2px; }
 .monaco-mobile-ribbon-button.mode {
   flex: 1 1 0;
@@ -239,12 +279,24 @@
 }
 .monaco-mobile-ribbon-button.edge-toggle {
   margin-left: auto;
-  min-width: 104px;
-  padding-inline: 11px;
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  padding: 6px;
   border-color: color-mix(in srgb, var(--ribbon-selected) 42%, var(--ribbon-border));
   border-radius: 10px;
   background: var(--ribbon-selected-wash);
   font-weight: 650;
+}
+.monaco-mobile-ribbon-button.edge-toggle .ribbon-edge-toggle-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 .monaco-mobile-ribbon-button.edge-toggle:hover { background: var(--ribbon-selected-wash); }
 .monaco-mobile-ribbon-button.edge-toggle .monaco-mobile-ribbon-icon { color: var(--ribbon-selected); }
