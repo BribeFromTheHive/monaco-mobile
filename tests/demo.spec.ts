@@ -855,6 +855,253 @@ test('mobile ribbon walkthrough keeps the entire ribbon to two rows', async ({ p
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-expanded.png');
 });
 
+test('continuous mobile session keeps compact hit target and Find focus through repeated ribbon transitions', async ({ page }, testInfo) => {
+  const seed = 0x5eed;
+  const history: string[] = [];
+  await page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
+  try {
+    await page.goto(demoUrl);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => {
+      (window as typeof window & { __ribbonFocusTrace?: string[] }).__ribbonFocusTrace = [];
+      for (const eventName of ['focusin', 'focusout', 'pointerdown', 'pointerup', 'touchstart', 'touchend']) {
+        document.addEventListener(eventName, (event) => {
+          const target = event.target as HTMLElement | null;
+          (window as typeof window & { __ribbonFocusTrace?: string[] }).__ribbonFocusTrace?.push(
+            `${eventName}:${target?.getAttribute('aria-label') ?? target?.className ?? target?.tagName}:${document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.className ?? 'none'}`);
+        }, true);
+      }
+    });
+    history.push('gesture:long-press-editor-to-open-ribbon');
+    await openMenuWithLongPressWithoutSelection(page);
+    await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+    const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+    const touchButton = async (label: string) => {
+      history.push(`tap:${label}`);
+      const button = page.getByRole('button', { name: label, exact: true });
+      for (let attempt = 0; attempt < 12; attempt++) {
+        await expect(button).toBeVisible();
+        const state = await button.evaluate((element) => {
+          const root = element.closest<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
+          const viewport = root.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]')!;
+          const overflow = root.querySelector<HTMLElement>('.monaco-mobile-ribbon-overflow')!;
+          const bounds = element.getBoundingClientRect();
+          const clip = viewport.getBoundingClientRect();
+          const popup = overflow.getBoundingClientRect();
+          const top = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+          const hit = top?.closest('button') === element;
+          const inModeBar = Boolean(element.closest('.monaco-mobile-ribbon-modes'));
+          const inOverflow = overflow.contains(element);
+          const visible = inModeBar
+            ? bounds.top >= root.getBoundingClientRect().top && bounds.bottom <= root.getBoundingClientRect().bottom
+            : inOverflow
+              ? bounds.top >= popup.top && bounds.bottom <= popup.bottom && bounds.left >= popup.left && bounds.right <= popup.right
+              : bounds.top >= clip.top - 2 && bounds.bottom <= clip.bottom + 2 && bounds.left >= clip.left - 2 && bounds.right <= clip.right + 2;
+          return { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height,
+            viewportTop: clip.top, viewportBottom: clip.bottom, visible, hit, inOverflow,
+            topTag: top?.tagName, topClass: (top as HTMLElement | null)?.className };
+        });
+        if (state.visible && state.hit) {
+          await page.touchscreen.tap(state.x + state.width / 2, state.y + state.height / 2);
+          return;
+        }
+        if (state.inOverflow) {
+          await button.scrollIntoViewIfNeeded();
+          continue;
+        }
+        const pageIndex = Number(await ribbon.getAttribute('data-ribbon-window-start'));
+        const pageControl = pageIndex > 0
+          ? page.locator('[data-testid="ribbon-page-previous"]')
+          : page.locator('[data-testid="ribbon-page-next"]');
+        if (!(await pageControl.isVisible()) || !(await pageControl.isEnabled())) {
+          throw new Error(`Command ${label} is not touch-reachable: ${JSON.stringify(state)}`);
+        }
+        const pageBounds = await pageControl.boundingBox();
+        if (!pageBounds) throw new Error(`Missing page control bounds while revealing ${label}`);
+        const pageHit = await pageControl.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const top = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+          return { label: element.getAttribute('aria-label'), hit: top?.closest('button') === element,
+            topTag: top?.tagName, topClass: (top as HTMLElement | null)?.className };
+        });
+        if (!pageHit.hit) throw new Error(`Pager is obscured while revealing ${label}: ${JSON.stringify(pageHit)}`);
+        const oldWindowStart = await ribbon.getAttribute('data-ribbon-window-start');
+        await page.touchscreen.tap(pageBounds.x + pageBounds.width / 2, pageBounds.y + pageBounds.height / 2);
+        await expect(ribbon).not.toHaveAttribute('data-ribbon-window-start', oldWindowStart ?? '0');
+      }
+      const ribbonState = await ribbon.evaluate((root, targetLabel) => ({
+        rowCount: root.getAttribute('data-ribbon-row-count'), windowStart: root.getAttribute('data-ribbon-window-start'),
+        pageNext: (() => { const button = root.querySelector<HTMLButtonElement>('[data-testid="ribbon-page-next"]');
+          return button && { hidden: button.hidden, disabled: button.disabled, rect: button.getBoundingClientRect().toJSON() }; })(),
+        target: (() => { const button = [...root.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.getAttribute('aria-label') === targetLabel);
+          return button && { rect: button.getBoundingClientRect().toJSON(), hidden: button.hidden }; })(),
+      }), label);
+      throw new Error(`Could not reveal a touchable ${label} after paging; state=${JSON.stringify(ribbonState)}; seed=${seed}; history=${history.join(' > ')}`);
+    };
+    const touchTab = async (label: string) => {
+      history.push(`tab:${label}`);
+      const tab = page.getByRole('tab', { name: label, exact: true });
+      const bounds = await tab.boundingBox();
+      if (!bounds) throw new Error(`Missing visible bounds for tab ${label}`);
+      const hit = await tab.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)?.closest('[role="tab"]') === element;
+      });
+      expect(hit, `touch center for ${label} tab must hit the tab`).toBe(true);
+      await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    };
+    const tapInput = async (label: string) => {
+      history.push(`input:${label}`);
+      const input = page.locator(`#editor .find-widget textarea.input[aria-label="${label}"]`).first();
+      await expect(input).toBeVisible();
+      const bounds = await input.boundingBox();
+      if (!bounds) throw new Error(`Missing visible bounds for ${label} input`);
+      const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      const hit = await page.evaluate(({ x, y }) => {
+        const top = document.elementFromPoint(x, y) as HTMLElement | null;
+        return { tag: top?.tagName, label: top?.getAttribute('aria-label'), className: top?.className };
+      }, point);
+      if (hit.label !== label) throw new Error(`Input touch center is obscured: ${JSON.stringify({ label, bounds, hit })}`);
+      await page.touchscreen.tap(point.x, point.y);
+      await expect(input).toBeFocused({ timeout: 1000 }).catch(async (error) => {
+        const trace = await page.evaluate(() => (window as typeof window & { __ribbonFocusTrace?: string[] }).__ribbonFocusTrace);
+        throw new Error(`${String(error)}; focus trace=${JSON.stringify(trace)}`);
+      });
+    };
+    const snapshotFocus = async (expected: string) => {
+      await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ??
+        (document.activeElement as HTMLElement | null)?.className ?? 'none')).toContain(expected);
+    };
+
+    history.push('start:editor-session');
+    await expect(page.locator('.monaco-editor')).toBeVisible();
+    await touchTab('Find');
+    const findInput = page.locator('#editor .find-widget textarea.input[aria-label="Find"]').first();
+    await expect(findInput).toBeVisible();
+    await tapInput('Find');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('greet');
+    await expect(findInput).toHaveValue('greet');
+    await snapshotFocus('Find');
+    await page.waitForTimeout(100);
+    await snapshotFocus('Find');
+
+    await touchButton('Replace');
+    const replaceInput = page.locator('#editor .find-widget textarea.input[aria-label="Replace"]').first();
+    await tapInput('Replace');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('hello');
+    await expect(replaceInput).toHaveValue('hello');
+    await snapshotFocus('Replace');
+    await page.waitForTimeout(100);
+    await snapshotFocus('Replace');
+
+    history.push('collapse:replace-open');
+    await touchButton('Collapse ribbon');
+    await expect(ribbon).toHaveAttribute('data-manually-hidden', 'true');
+    const compactAndButton = await page.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
+      const button = root.querySelector<HTMLElement>('[data-testid="ribbon-collapse"]')!;
+      const rootBounds = root.getBoundingClientRect();
+      const buttonBounds = button.getBoundingClientRect();
+      return { root: rootBounds.toJSON(), button: buttonBounds.toJSON(),
+        contained: buttonBounds.left >= rootBounds.left && buttonBounds.right <= rootBounds.right &&
+          buttonBounds.top >= rootBounds.top && buttonBounds.bottom <= rootBounds.bottom,
+        centerHit: document.elementFromPoint(buttonBounds.left + buttonBounds.width / 2,
+          buttonBounds.top + buttonBounds.height / 2)?.closest('[data-testid="ribbon-collapse"]') === button };
+    });
+    await saveRibbonScreenshot(page, testInfo, 'continuous-replace-compact.png');
+    expect(compactAndButton.contained, `seed=${seed} history=${history.join(' > ')} compact=${JSON.stringify(compactAndButton)}`).toBe(true);
+    expect(compactAndButton.centerHit, `seed=${seed} compact center must hit Expand: ${JSON.stringify(compactAndButton)}`).toBe(true);
+    history.push('touch:compact-center-expand');
+    const compactBounds = await ribbon.boundingBox();
+    if (!compactBounds) throw new Error('Compact ribbon has no visible hit box');
+    await page.touchscreen.tap(compactBounds.x + compactBounds.width / 2, compactBounds.y + compactBounds.height / 2);
+    await expect(ribbon).toHaveAttribute('data-manually-hidden', 'false');
+    await expect(replaceInput).toBeFocused();
+
+    history.push('close:find-from-replace');
+    await touchButton('Close Find');
+    await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
+    await touchTab('Edit');
+    await touchButton('More actions');
+    await saveRibbonScreenshot(page, testInfo, 'continuous-overflow-open.png');
+    await touchButton('Auto-hide ribbon');
+    await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('header h1').tap();
+    await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+    await saveRibbonScreenshot(page, testInfo, 'continuous-outside-compact.png');
+    const compactBeforeReopen = await ribbon.boundingBox();
+    expect(compactBeforeReopen?.width).toBeLessThanOrEqual(40);
+    expect(compactBeforeReopen?.height).toBeLessThanOrEqual(40);
+    await touchButton('Expand ribbon');
+    await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+    await touchTab('Edit');
+    await touchButton('More actions');
+    await touchButton('Auto-hide ribbon');
+    await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'false');
+    await touchButton('Less actions');
+
+    history.push('select-all:visible-controls');
+    await touchButton('More actions');
+    await touchButton('Select all');
+    const fullSelection = await page.evaluate(() => window.demoEditor.getSelection());
+    expect(fullSelection?.startLineNumber).toBe(1);
+    expect(fullSelection?.startColumn).toBe(1);
+    await touchTab('Select');
+    await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('button', { name: 'Word +' })).toBeVisible();
+    await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toBeVisible();
+    const seedRandom = (() => { let value = seed; return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 0x100000000; }; })();
+    const edgeActions = ['Before/After', 'Move left', 'Move right', 'Word −', 'Word +'];
+    for (let pass = 0; pass < 3; pass++) {
+      const sequence = [...edgeActions];
+      for (let index = sequence.length - 1; index > 0; index--) {
+        const swap = Math.floor(seedRandom() * (index + 1));
+        [sequence[index], sequence[swap]] = [sequence[swap], sequence[index]];
+      }
+      for (const action of sequence) {
+        if (action === 'Before/After') await page.locator('[data-testid="ribbon-edge-toggle"]').tap();
+        else await touchButton(action);
+        history.push(`select:${action}`);
+        const selected = await page.evaluate(() => window.demoEditor.getSelection());
+        const rangeIsEmpty = !selected || (selected.startLineNumber === selected.endLineNumber && selected.startColumn === selected.endColumn);
+        expect(rangeIsEmpty, `seed=${seed} history=${history.join(' > ')}`).toBe(false);
+        await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toBeVisible();
+      }
+    }
+    await saveRibbonScreenshot(page, testInfo, 'continuous-selection-after-repeated-navigation.png');
+    await touchButton('Deselect');
+    await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveCount(0);
+    expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
+    await touchTab('Edit');
+    await touchButton('More actions');
+    await touchButton('Auto-hide ribbon');
+    await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('header h1').tap();
+    await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+    history.push('scroll:editor-without-focus-transfer');
+    const activeBeforeScroll = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+    const scrollTarget = await page.locator('header h1').boundingBox();
+    if (!scrollTarget) throw new Error('Missing outside target bounds for touch scroll');
+    const scrollX = scrollTarget.x + scrollTarget.width / 2;
+    await page.mouse.move(scrollX, scrollTarget.y + scrollTarget.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(scrollX, scrollTarget.y - 100, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(activeBeforeScroll);
+    await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+  } catch (error) {
+    const tracePath = testInfo.outputPath(`continuous-session-seed-${seed}.zip`);
+    await page.context().tracing.stop({ path: tracePath });
+    await testInfo.attach(`continuous-session-seed-${seed}`, { path: tracePath, contentType: 'application/zip' });
+    throw new Error(`Continuous mobile session failed; seed=${seed}; history=${history.join(' > ')}; ${String(error)}`);
+  }
+  await page.context().tracing.stop();
+});
+
 test('More exposes commands without requiring horizontal swipe', async ({ page }, testInfo) => {
   await page.goto(demoUrl);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -874,9 +1121,18 @@ test('More exposes commands without requiring horizontal swipe', async ({ page }
   await saveRibbonScreenshot(page, testInfo, 'more-open-two-total-rows.png');
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
   expect(metrics.count).toBeGreaterThan(1);
-  expect(metrics.clientHeight).toBeLessThanOrEqual(47);
-  expect(metrics.visibleRows, JSON.stringify(metrics)).toBeLessThanOrEqual(1);
-  for (const button of await overflow.getByRole('button').all()) await expect(button).toBeVisible();
+  expect(metrics.clientHeight).toBeGreaterThan(80);
+  expect(metrics.clientHeight).toBeLessThanOrEqual(280);
+  expect(metrics.visibleRows, JSON.stringify(metrics)).toBeGreaterThan(1);
+  for (const button of await overflow.getByRole('button').all()) {
+    await expect(button).toBeVisible();
+    await button.scrollIntoViewIfNeeded();
+    const bounds = await button.boundingBox();
+    expect(bounds, 'every overflow action must be reachable by scrolling the menu').not.toBeNull();
+    const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'),
+      { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height / 2 });
+    expect(hit, `overflow touch target must receive input: ${await button.getAttribute('aria-label')}`).toBe(await button.getAttribute('aria-label'));
+  }
   const more = page.getByRole('button', { name: 'Less actions' });
   await more.focus();
   for (const button of await overflow.getByRole('button').all()) {

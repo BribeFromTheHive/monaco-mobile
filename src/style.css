@@ -86,10 +86,10 @@
   border-bottom: 1px solid var(--ribbon-border);
 }
 .monaco-mobile-ribbon-modes.has-find-controls {
-  flex: 0 0 auto;
+  flex: 0 0 42px;
   min-height: 42px;
-  height: auto;
-  flex-wrap: wrap;
+  height: 42px;
+  flex-wrap: nowrap;
 }
 .monaco-mobile-ribbon-button.find-close {
   width: 44px;
@@ -173,18 +173,16 @@
 .monaco-mobile-ribbon-overflow {
   position: absolute;
   top: 46px;
-  left: -7px;
-  right: -7px;
+  left: 4px;
+  right: 4px;
   z-index: 2147483647;
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   min-width: 0;
-  min-height: 48px;
-  max-height: 48px;
+  max-height: min(45vh, 280px);
   box-sizing: border-box;
-  flex-wrap: wrap;
-  padding: 1px 6px;
+  padding: 4px;
   gap: 4px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -196,6 +194,13 @@
   background: var(--monaco-mobile-background);
   box-shadow: 0 6px 14px rgba(0, 0, 0, .18);
 }
+.monaco-mobile-ribbon-overflow .monaco-mobile-ribbon-button {
+  justify-content: flex-start;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+}
+.monaco-mobile-ribbon-overflow .monaco-mobile-ribbon-button .monaco-mobile-ribbon-icon { flex: 0 0 19px; }
 .monaco-mobile-ribbon-overflow[hidden] { display: none; }
 
 .monaco-mobile-ribbon-button {
@@ -358,6 +363,8 @@
 }
 .monaco-mobile-ribbon[data-manually-hidden="true"] .monaco-mobile-ribbon-tabs,
 .monaco-mobile-ribbon[data-auto-hidden="true"] .monaco-mobile-ribbon-tabs,
+.monaco-mobile-ribbon[data-manually-hidden="true"] .monaco-mobile-ribbon-modes > :not(.ribbon-collapse),
+.monaco-mobile-ribbon[data-auto-hidden="true"] .monaco-mobile-ribbon-modes > :not(.ribbon-collapse),
 .monaco-mobile-ribbon[data-manually-hidden="true"] .monaco-mobile-ribbon-viewport,
 .monaco-mobile-ribbon[data-auto-hidden="true"] .monaco-mobile-ribbon-viewport,
 .monaco-mobile-ribbon[data-manually-hidden="true"] .monaco-mobile-ribbon-overflow,
@@ -381,6 +388,10 @@
   max-width: calc(100% - 8px);
   transform: none !important;
   z-index: 30;
+}
+.monaco-mobile-ribbon-compact .monaco-editor .find-widget {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 .touch-selection-handle::after { top: 12px; left: 21px; width: 2px; height: calc(var(--selection-line-height, 18px) + 8px); }
