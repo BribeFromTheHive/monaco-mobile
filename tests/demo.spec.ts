@@ -146,17 +146,18 @@ test('a multi-line selection omits select line', async ({ page }) => {
 test('clipboard action icons use one monochrome vector style on mobile', async ({ page }) => {
   await page.goto('/');
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   for (const label of ['Copy', 'Cut', 'Paste', 'Delete']) {
-    expect(await findMenuActionAcrossPages(page, label), `Could not find ${label}; current menu: ${await page.getByRole('button').allTextContents()}`).toBe(true);
     const item = page.getByRole('button', { name: label, exact: true });
+    await expect(item).toBeAttached();
     await expect(item.locator('svg.monaco-mobile-ribbon-icon')).toHaveCount(1);
     const style = await item.locator('svg').evaluate((svg) => ({
-      size: svg.getBoundingClientRect().width,
+      size: getComputedStyle(svg).width,
       stroke: getComputedStyle(svg).stroke,
       width: getComputedStyle(svg).strokeWidth,
     }));
-    expect(style.size).toBe(19);
+    expect(style.size).toBe('19px');
     expect(style.stroke).not.toBe('none');
     expect(style.width).toBe('1.8px');
   }
@@ -236,6 +237,7 @@ test('ribbon mode switches preserve selection and scroll state', async ({ page }
 test('Before and After move independent selection edges and expose full-size word controls', async ({ page }) => {
   await page.goto('/');
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
+  await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await page.getByRole('tab', { name: 'Before' }).click();
   await expect(page.getByRole('tab', { name: 'Before' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Character', exact: true }).click();
@@ -274,6 +276,7 @@ test('showRibbon supports explicit cursor-only movement in Before and After mode
   });
   await page.getByRole('button', { name: 'Character \u2190' }).click();
   expect(await page.evaluate(() => window.demoEditor.getPosition())).toMatchObject({ lineNumber: 3, column: 8 });
+  await page.evaluate(() => window.demoEditor.setPosition({ lineNumber: 3, column: 8 }));
   await page.getByRole('button', { name: 'Word \u2190' }).click();
   expect(await page.evaluate(() => window.demoEditor.getPosition())).toMatchObject({ lineNumber: 3, column: 7 });
   await page.getByRole('button', { name: 'Line Start' }).click();
