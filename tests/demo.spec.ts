@@ -51,11 +51,17 @@ async function openMenuWithLongPressWithoutSelection(page: import('@playwright/t
     Object.defineProperty(start, 'touches', { value: [touch] });
     surface.dispatchEvent(start);
   });
-  await page.waitForTimeout(800);
+  await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible({ timeout: 5000 });
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getPosition()?.lineNumber)).toBe(3);
   await page.evaluate(() => {
+    const editor = window.demoEditor;
     const surface = document.querySelector<HTMLElement>('#editor .view-lines');
-    if (!surface) throw new Error('Could not locate the Monaco text surface.');
-    const touch = { clientX: 0, clientY: 0 } as Touch;
+    const position = editor.getPosition();
+    const visible = position && editor.getScrolledVisiblePosition(position);
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    if (!surface || !visible || !node) throw new Error('Could not locate the Monaco long-press release point.');
+    const bounds = node.getBoundingClientRect();
+    const touch = { clientX: bounds.left + visible.left + 2, clientY: bounds.top + visible.top + visible.height / 2 } as Touch;
     const end = new Event('touchend', { bubbles: true }) as TouchEvent;
     Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [touch] } });
     surface.dispatchEvent(end);
