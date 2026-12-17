@@ -14,6 +14,7 @@ globalThis.MonacoEnvironment = {
 };
 
 const sample = `type Greeting = (name: string) => string;\n\nconst greet: Greeting = (name) => {\n  return \`Hello, \${name}!\`;\n};\n\nconsole.log(greet("Monaco Mobile"));`;
+window.demoWrapSelectionRuns = 0;
 const mount = document.querySelector<HTMLElement>('#editor')!;
 let editor: monaco.editor.IStandaloneCodeEditor;
 let mobile: ReturnType<typeof attachMonacoMobile>;
@@ -27,13 +28,15 @@ function createEditor() {
   }, customActions: () => [{ id: 'demo-wrap-selection', label: 'Wrap selection',
     isEnabled: () => window.demoWrapSelectionEnabled,
     run: (activeEditor, selection) => {
+      window.demoWrapSelectionRuns++;
       const model = activeEditor.getModel();
       if (selection && model) activeEditor.executeEdits('demo-wrap-selection', [{
         range: selection, text: `(${model.getValueInRange(selection)})`,
       }]);
     } }],
-  editorActions: () => [...editor.getSupportedActions().map((action) => action.id), 'editor.action.startFindReplaceAction'] });
+  editorActions: true });
   window.demoEditor = editor;
+  window.demoMonaco = monaco;
   window.demoMobile = mobile;
   window.demoMobileWithoutClipboard = () => {
     mobile.dispose();
@@ -53,9 +56,11 @@ createEditor();
 declare global {
   interface Window {
     demoEditor: monaco.editor.IStandaloneCodeEditor;
+    demoMonaco: typeof monaco;
     demoMobile: ReturnType<typeof attachMonacoMobile>;
     demoMobileWithoutClipboard: () => void;
     demoClipboard: string;
     demoWrapSelectionEnabled: boolean;
+    demoWrapSelectionRuns: number;
   }
 }
