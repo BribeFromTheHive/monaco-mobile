@@ -596,6 +596,15 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             requestAnimationFrame(() => { menuInteraction = false; });
             return;
         }
+        const renameInput = node.querySelector<HTMLInputElement>('.rename-input');
+        if (renameInput?.getBoundingClientRect().height) {
+            hideMenu();
+            requestAnimationFrame(() => {
+                menuInteraction = false;
+                renameInput.focus({ preventScroll: true });
+            });
+            return;
+        }
         editor.focus();
         if (menuAnchor) {
             const currentSelection = editor.getSelection();
