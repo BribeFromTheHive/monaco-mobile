@@ -347,7 +347,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         }, []);
         const compact = manuallyHidden || autoHidden;
         const previousRowCount = ribbonRowCount;
-        const wasAtBottom = ribbonWindowStart >= Math.max(0, previousRowCount - 2);
+        const wasAtBottom = previousRowCount > 2 && ribbonWindowStart >= previousRowCount - 2;
         if (!compact) ribbonRowCount = tops.length;
         if (ribbonWindowStart === 0 && ribbonRowCount > 2 && !touchMenu.dataset.ribbonInitialized) {
             ribbonWindowStart = ribbonRowCount - 2;

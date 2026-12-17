@@ -415,6 +415,7 @@ test('Select ribbon switches independent edges and applies character and word ch
   await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap({ force: true });
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 22 });
   await (await bringRibbonCommandIntoViewport(page, 'After')).tap({ force: true });
+  await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveAttribute('data-edge', 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Move left')).tap({ force: true });
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 6, endColumn: 22 });
   await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap({ force: true });
