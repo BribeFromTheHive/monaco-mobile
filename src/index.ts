@@ -648,6 +648,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         collapse.addEventListener('click', () => {
             if (collapseLabel === 'Expand ribbon') {
                 const reopenAutoHidden = autoHidden && !manuallyHidden;
+                if (reopenAutoHidden) touchMenu.dataset.ribbonInitialized = 'true';
                 manuallyHidden = false;
                 autoHidden = false;
                 if (!reopenAutoHidden) {
@@ -970,6 +971,15 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         event.stopPropagation();
     };
     for (const edge of ['start', 'end'] as const) handles[edge].addEventListener('pointerdown', (event) => startHandleDrag(edge, event));
+    const hideAutomatically = () => {
+        // Auto-hide must preserve the page already on screen. Without this,
+        // a delayed first row measurement can initialize paging after the
+        // ribbon is reopened and move it to a different pair of rows.
+        touchMenu.dataset.ribbonInitialized = 'true';
+        autoHidden = true;
+        renderMenu();
+        updateRibbonLayout();
+    };
     const dismissOutside = (event: PointerEvent) => {
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest('.monaco-mobile-ribbon, .touch-selection-handle')) return;
@@ -978,9 +988,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         window.setTimeout(() => {
             if (disposed || !autoHideEnabled || manuallyHidden || autoHidden) return;
             if (target?.closest('.monaco-editor, .find-widget, .monaco-mobile-ribbon')) return;
-            autoHidden = true;
-            renderMenu();
-            updateRibbonLayout();
+            hideAutomatically();
         }, 0);
     };
     const onSelection = () => {
@@ -1023,9 +1031,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             return;
         }
         if (autoHideEnabled) {
-            autoHidden = true;
-            renderMenu();
-            updateRibbonLayout();
+            hideAutomatically();
             return;
         }
         showHandles(false);
@@ -1049,9 +1055,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 return;
             }
             if (!autoHideEnabled || autoHidden) return;
-            autoHidden = true;
-            renderMenu();
-            updateRibbonLayout();
+            hideAutomatically();
         });
     };
     const onDocumentFocusIn = () => checkRibbonFocus();
