@@ -508,7 +508,7 @@ test('Select tab exposes a toggleable edge mode and no-selection cursor controls
   await saveRibbonScreenshot(page, testInfo, 'select-caret-only.png');
 });
 
-test('ribbon auto-hide keeps focused controls visible and manual collapse reversible', async ({ page }) => {
+test('ribbon auto-hide keeps focused controls visible and manual collapse reversible', async ({ page }, testInfo) => {
   await page.goto('/');
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   await page.getByRole('button', { name: 'More actions' }).tap();
@@ -519,8 +519,14 @@ test('ribbon auto-hide keeps focused controls visible and manual collapse revers
   await expect(autoHide).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
-  await page.getByRole('button', { name: 'Find', exact: true }).tap();
   await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+  await expect(page.locator('.find-close svg')).toBeVisible();
+  const findInput = page.locator('#editor .find-widget textarea.input').first();
+  await expect(findInput).toBeFocused();
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+  await page.getByRole('button', { name: 'Replace', exact: true }).tap();
+  await expect(page.locator('#editor .find-widget textarea.input').nth(1)).toBeFocused();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
   await page.getByRole('button', { name: 'Close Find' }).tap();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -530,6 +536,7 @@ test('ribbon auto-hide keeps focused controls visible and manual collapse revers
   await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
   await expect(ribbon).toHaveAttribute('data-manually-hidden', 'true');
   await expect(page.getByRole('button', { name: 'Expand ribbon' })).toBeVisible();
+  await saveRibbonScreenshot(page, testInfo, 'ribbon-manually-hidden.png');
   await page.getByRole('button', { name: 'Expand ribbon' }).tap();
   await expect(ribbon).toHaveAttribute('data-manually-hidden', 'false');
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
@@ -540,8 +547,10 @@ test('focus auto-hide leaves a compact ribbon and restores its previous state', 
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   await page.getByRole('button', { name: 'More actions' }).tap();
   await page.getByRole('button', { name: 'Auto-hide ribbon' }).tap();
-  await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
+  await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 22 }));
+  expect(await page.evaluate(() => window.demoEditor.getSelection()?.endColumn), 'context selection baseline').toBe(22);
   await page.evaluate(() => window.demoMobile.showRibbon('select'));
+  expect(await page.evaluate(() => window.demoEditor.getSelection()?.endColumn), 'showRibbon should preserve selection').toBe(22);
   await expect.poll(async () => page.locator('[data-testid="ribbon-viewport"]').evaluate((viewport) =>
     viewport.getBoundingClientRect().height)).toBeGreaterThan(0);
 
@@ -553,13 +562,15 @@ test('focus auto-hide leaves a compact ribbon and restores its previous state', 
     const layout = editor.getLayoutInfo();
     const padding = editor.getRawOptions().padding ?? { top: 0, bottom: 0 };
     return { width: bounds.width, height: bounds.height, viewportHeight: viewport.getBoundingClientRect().height,
-      editorHeight: layout.height, reservedTop: padding.top, usableHeight: layout.height - padding.top - padding.bottom };
+      editorHeight: layout.height, reservedTop: padding.top, usableHeight: layout.height - padding.top - padding.bottom,
+      windowStart: Number(root.dataset.ribbonWindowStart) };
   });
   expect(expanded.viewportHeight).toBeGreaterThan(0);
   await saveRibbonScreenshot(page, testInfo, 'ribbon-expanded.png');
 
   await page.locator('#dispose').focus();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+  expect(await page.evaluate(() => window.demoEditor.getSelection()?.endColumn), 'focus leaving editor must retain the selected range').toBe(22);
   const compact = await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
     const viewport = root.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]')!;
@@ -584,6 +595,8 @@ test('focus auto-hide leaves a compact ribbon and restores its previous state', 
 
   await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+  expect(await page.evaluate(() => window.demoEditor.getSelection()?.endColumn), 'expanding the compact control must retain the selected range').toBe(22);
+  expect(Number(await ribbon.getAttribute('data-ribbon-window-start')), 'auto-hide reopening should restore the prior page').toBe(expanded.windowStart);
   await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.endColumn)).toBe(22);
   await expect.poll(() => page.evaluate(() => window.demoEditor.getRawOptions().padding?.top ?? 0))
@@ -592,6 +605,118 @@ test('focus auto-hide leaves a compact ribbon and restores its previous state', 
   await page.getByRole('button', { name: 'More actions' }).tap();
   await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
   await saveRibbonScreenshot(page, testInfo, 'ribbon-restored.png');
+});
+
+test('latest mobile regression checklist: outside taps, touch scroll, compact anchor, and find spacing', async ({ page }, testInfo) => {
+  await page.goto('/');
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  await page.getByRole('button', { name: 'More actions' }).tap();
+  await page.getByRole('button', { name: 'Auto-hide ribbon' }).tap();
+  await page.evaluate(() => window.demoMobile.showRibbon('select'));
+  await page.locator('header h1').tap();
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+  await page.locator('header h1').selectText();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('Monaco Mobile');
+  const compact = await ribbon.boundingBox();
+  const compactButton = await ribbon.locator('[data-testid="ribbon-collapse"]').boundingBox();
+  expect(compact && compactButton && Math.abs(compact.x + compact.width - compactButton.x - compactButton.width)).toBeLessThan(3);
+  expect(compact!.x).toBeGreaterThan(200);
+  await saveRibbonScreenshot(page, testInfo, 'outside-tap-compact-top-right.png');
+
+  await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  const findLayout = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
+    const widget = document.querySelector<HTMLElement>('#editor .find-widget')!;
+    const padding = window.demoEditor.getRawOptions().padding!.top;
+    return { widgetHeight: widget.getBoundingClientRect().height, padding,
+      widgetTop: widget.getBoundingClientRect().top,
+      ribbon: root.getBoundingClientRect().toJSON(),
+      viewportHeight: root.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]')!.getBoundingClientRect().height };
+  });
+  expect(findLayout.widgetTop, JSON.stringify(findLayout)).toBeGreaterThanOrEqual(findLayout.ribbon.bottom - 1);
+  expect(findLayout.widgetTop - findLayout.ribbon.bottom).toBeLessThanOrEqual(8);
+  expect(findLayout.viewportHeight).toBe(0);
+  expect(findLayout.padding).toBeLessThan(findLayout.widgetHeight + findLayout.ribbon.height + 28);
+  await saveRibbonScreenshot(page, testInfo, 'find-widget-docked.png');
+  await page.getByRole('button', { name: 'Close Find' }).tap();
+  await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
+  const restoredPadding = await page.evaluate(() => ({
+    padding: window.demoEditor.getRawOptions().padding!.top,
+    ribbonHeight: document.querySelector('[data-testid="touch-editing-ribbon"]')!.getBoundingClientRect().height,
+  }));
+  expect(restoredPadding.padding).toBeLessThanOrEqual(restoredPadding.ribbonHeight + 28);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  const movementPrevented = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
+    const box = root.getBoundingClientRect();
+    const touch = { clientX: box.left + 80, clientY: box.top + 180 } as Touch;
+    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
+    Object.defineProperty(start, 'touches', { value: [touch] }); root.dispatchEvent(start);
+    const move = new Event('touchmove', { bubbles: true, cancelable: true }) as TouchEvent;
+    Object.defineProperty(move, 'touches', { value: [{ clientX: touch.clientX, clientY: touch.clientY + 45 } as Touch] }); root.dispatchEvent(move);
+    const scrollCanceled = move.defaultPrevented;
+    const end = new Event('touchend', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [touch] } }); root.dispatchEvent(end);
+    return scrollCanceled;
+  });
+  expect(movementPrevented, 'touch movement must stay cancelable for native scrolling').toBe(false);
+  await expect.poll(() => page.evaluate(() => window.demoEditor.hasTextFocus())).toBe(false);
+  await expect.poll(() => ribbon.getAttribute('data-auto-hidden')).toBe('true');
+  await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
+    const bounds = root.getBoundingClientRect();
+    const touch = { clientX: bounds.left + 80, clientY: bounds.top + 180 } as Touch;
+    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
+    Object.defineProperty(start, 'touches', { value: [touch] }); root.dispatchEvent(start);
+    const cancel = new Event('touchcancel', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(cancel, { touches: { value: [] }, changedTouches: { value: [touch] } }); root.dispatchEvent(cancel);
+  });
+  expect(await page.evaluate(() => window.demoEditor.hasTextFocus()), 'touchcancel must not focus the editor').toBe(false);
+  await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
+    const bounds = root.getBoundingClientRect();
+    const touch = { clientX: bounds.left + 80, clientY: bounds.top + 180 } as Touch;
+    const moved = { clientX: touch.clientX, clientY: touch.clientY + 45 } as Touch;
+    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
+    Object.defineProperty(start, 'touches', { value: [touch] }); root.dispatchEvent(start);
+    const end = new Event('touchend', { bubbles: true }) as TouchEvent;
+    Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [moved] } }); root.dispatchEvent(end);
+  });
+  expect(await page.evaluate(() => window.demoEditor.hasTextFocus()), 'a moved touchend without touchmove must not focus the editor').toBe(false);
+
+  const scrollState = await page.evaluate(() => {
+    const before = window.demoEditor.getScrollTop();
+    window.demoEditor.setScrollTop(before + 120);
+    return { before, after: window.demoEditor.getScrollTop(), editorFocused: window.demoEditor.hasTextFocus() };
+  });
+  expect(scrollState.after).toBeGreaterThan(scrollState.before);
+  expect(scrollState.editorFocused, 'editor scroll must not focus Monaco or request its keyboard').toBe(false);
+  await page.locator('header h1').scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 120));
+  expect(await page.evaluate(() => window.demoEditor.hasTextFocus()), 'page scrolling outside Monaco must not focus the editor').toBe(false);
+});
+
+test('More exposes commands without requiring horizontal swipe', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'More actions' }).tap();
+  const overflow = page.locator('.monaco-mobile-ribbon-overflow');
+  await expect(overflow).toBeVisible();
+  const metrics = await overflow.evaluate((element) => ({
+    scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+    count: element.querySelectorAll('button').length,
+  }));
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+  expect(metrics.count).toBeGreaterThan(1);
+  for (const button of await overflow.getByRole('button').all()) await expect(button).toBeVisible();
+  const more = page.getByRole('button', { name: 'Less actions' });
+  await more.focus();
+  for (const button of await overflow.getByRole('button').all()) {
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+  }
 });
 
 test('Before/After stays on a natural navigation row at phone widths', async ({ page }) => {
@@ -769,40 +894,81 @@ test('ribbon wraps and its collapse control pages wrapped rows', async ({ page }
   }));
   const syntheticRowCount = Number(await ribbon.getAttribute('data-ribbon-row-count'));
   responsiveRows.add(syntheticRowCount);
+  expect(syntheticRowCount, 'the forced narrow layout must produce the documented five-row case').toBe(5);
   expect([1, 2, 3, 4, 5].every((rows) => responsiveRows.has(rows)),
     `must cover each row count from one through five; observed ${[...responsiveRows].sort().join(', ')}`).toBe(true);
-  await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-window-start')))
-    .toBeLessThanOrEqual(syntheticRowCount - 2);
-  const syntheticWindowStart = Number(await ribbon.getAttribute('data-ribbon-window-start'));
-  const firstPagerLabel = await ribbon.locator('[data-testid="ribbon-collapse"]').getAttribute('aria-label');
-  const firstPageTarget = firstPagerLabel === 'Show more ribbon rows'
-    ? Math.min(syntheticRowCount - 2, syntheticWindowStart + 2)
-    : Math.max(0, syntheticWindowStart - 2);
+
+  const assertStablePageTransition = async (targetStart: number) => {
+    const beforePage = await getRibbonLayoutMetrics(page);
+    await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
+    await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-window-start'))).toBe(targetStart);
+    const afterPage = await getRibbonLayoutMetrics(page);
+    expect(Math.abs(afterPage.ribbonHeight - beforePage.ribbonHeight), JSON.stringify({ beforePage, afterPage })).toBeLessThanOrEqual(3);
+    expect(Math.abs(afterPage.viewportHeight - beforePage.viewportHeight), JSON.stringify({ beforePage, afterPage })).toBeLessThanOrEqual(3);
+    expect(Math.abs(afterPage.topPadding - beforePage.topPadding), JSON.stringify({ beforePage, afterPage })).toBeLessThanOrEqual(3);
+  };
+  while (Number(await ribbon.getAttribute('data-ribbon-window-start')) > 0) {
+    const start = Number(await ribbon.getAttribute('data-ribbon-window-start'));
+    const label = await ribbon.locator('[data-testid="ribbon-collapse"]').getAttribute('aria-label');
+    const target = label === 'Show more ribbon rows' ? Math.min(3, start + 2) : Math.max(0, start - 2);
+    await assertStablePageTransition(target);
+  }
+  expect(Number(await ribbon.getAttribute('data-ribbon-window-start'))).toBe(0);
+
+  const topBeforeHide = await getRibbonLayoutMetrics(page);
+  await expect(ribbon.locator('[data-testid="ribbon-collapse"]')).toHaveAttribute('aria-label', 'Collapse ribbon');
   await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
-  await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-window-start')))
-    .toBe(firstPageTarget);
+  await expect(ribbon).toHaveAttribute('data-manually-hidden', 'true');
+  const hiddenFromTop = await getRibbonLayoutMetrics(page);
+  expect(hiddenFromTop.viewportHeight).toBe(0);
+  expect(hiddenFromTop.ribbonHeight).toBeLessThanOrEqual(36);
+  expect(hiddenFromTop.usableHeight).toBeGreaterThan(topBeforeHide.usableHeight);
+  await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
+  await expect(ribbon).toHaveAttribute('data-manually-hidden', 'false');
+  expect(Number(await ribbon.getAttribute('data-ribbon-window-start'))).toBe(0);
+  const topAfterExpand = await getRibbonLayoutMetrics(page);
+  expect(topAfterExpand.viewportHeight).toBeGreaterThan(0);
+  expect(topAfterExpand.usableHeight).toBeLessThan(hiddenFromTop.usableHeight);
+  await saveRibbonScreenshot(page, testInfo, 'ribbon-five-row-top-pair.png');
+
+  await expect(ribbon.locator('[data-testid="ribbon-collapse"]')).toHaveAttribute('aria-label', 'Show more ribbon rows');
+  await assertStablePageTransition(2);
+  await expect(ribbon.locator('[data-testid="ribbon-collapse"]')).toHaveAttribute('aria-label', 'Show more ribbon rows');
+  await assertStablePageTransition(3);
+  await expect(ribbon.locator('[data-testid="ribbon-collapse"]')).toHaveAttribute('aria-label', 'Show previous ribbon rows');
+  await assertStablePageTransition(1);
+
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('#editor')!.style.width = '260px';
     window.demoEditor.layout();
     window.dispatchEvent(new Event('resize'));
   });
-  await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-row-count'))).toBeGreaterThanOrEqual(5);
+  await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-row-count'))).toBe(5);
   await page.evaluate(() => new Promise<void>((resolve) => {
     let frames = 0;
     const settle = () => { if (++frames === 6) resolve(); else requestAnimationFrame(settle); };
     requestAnimationFrame(settle);
   }));
-  expect(Number(await ribbon.getAttribute('data-ribbon-window-start')))
-    .toBeLessThanOrEqual(Number(await ribbon.getAttribute('data-ribbon-row-count')) - 2);
-  while (Number(await ribbon.getAttribute('data-ribbon-window-start')) > 0) {
-    const previousStart = Number(await ribbon.getAttribute('data-ribbon-window-start'));
-    const pagerLabel = await ribbon.locator('[data-testid="ribbon-collapse"]').getAttribute('aria-label');
-    const nextStart = pagerLabel === 'Show more ribbon rows'
-      ? Math.min(Number(await ribbon.getAttribute('data-ribbon-row-count')) - 2, previousStart + 2)
-      : Math.max(0, previousStart - 2);
-    await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
-    await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-window-start')))
-      .toBe(nextStart);
+  expect(Number(await ribbon.getAttribute('data-ribbon-window-start'))).toBe(1);
+  await assertStablePageTransition(0);
+  const topPage = await getRibbonLayoutMetrics(page);
+  expect(topPage.windowStart).toBe(0);
+  await expect(ribbon.locator('[data-testid="ribbon-collapse"]')).toHaveAttribute('aria-label', 'Collapse ribbon');
+  await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
+  await expect(ribbon).toHaveAttribute('data-manually-hidden', 'true');
+  const fullyHidden = await getRibbonLayoutMetrics(page);
+  expect(fullyHidden.viewportHeight).toBe(0);
+  expect(fullyHidden.ribbonHeight).toBeLessThanOrEqual(36);
+  expect(fullyHidden.usableHeight).toBeGreaterThan(topPage.usableHeight);
+  await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
+  await expect(ribbon).toHaveAttribute('data-manually-hidden', 'false');
+  expect(Number(await ribbon.getAttribute('data-ribbon-window-start'))).toBe(0);
+  const afterReopen = await getRibbonLayoutMetrics(page);
+  expect(afterReopen.viewportHeight).toBeGreaterThan(0);
+  expect(afterReopen.usableHeight).toBeLessThan(fullyHidden.usableHeight);
+  for (const expectedStart of [2, 3]) {
+    await expect(ribbon.locator('[data-testid="ribbon-collapse"]')).toHaveAttribute('aria-label', 'Show more ribbon rows');
+    await assertStablePageTransition(expectedStart);
   }
 });
 
@@ -875,7 +1041,7 @@ test('Find keyboard shortcut and ribbon controls share Monaco search, Replace Al
   await page.getByRole('tab', { name: 'Find' }).tap();
   await page.getByRole('button', { name: 'Replace', exact: true }).tap();
   await expect(widget).toBeVisible();
-  await expect(widget.locator('input, textarea').first()).toBeFocused();
+  await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeFocused();
   await expect(widget.locator('.matchesCount')).toContainText('of');
   await expect(widget.locator('input, textarea').first()).toHaveValue('greet');
   await expect(widget.getByRole('checkbox', { name: /Use Regular Expression/ })).toBeVisible();
@@ -913,7 +1079,7 @@ test('read-only editors keep search while preventing ribbon edits and replacemen
   await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Find', exact: true }).tap();
+  await expect(page.locator('#editor .find-widget')).toBeVisible();
   const widget = page.locator('#editor .find-widget');
   await expect(widget).toBeVisible();
   await expect(widget.locator('input, textarea').first()).toHaveValue('greet');

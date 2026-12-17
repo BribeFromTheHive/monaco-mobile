@@ -83,6 +83,27 @@
   gap: 4px;
   border-bottom: 1px solid var(--ribbon-border);
 }
+.monaco-mobile-ribbon-modes.has-find-controls {
+  flex: 0 0 auto;
+  min-height: 42px;
+  height: auto;
+  flex-wrap: wrap;
+}
+.monaco-mobile-ribbon-button.find-close {
+  width: 44px;
+  min-width: 44px;
+  padding: 6px;
+}
+.monaco-mobile-ribbon-button.find-close span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
 .monaco-mobile-ribbon-tabs {
   display: flex;
   flex: 1 1 auto;
@@ -140,18 +161,17 @@
   flex: 0 0 auto;
   min-width: 0;
   min-height: 48px;
+  flex-wrap: wrap;
   padding: 4px 6px;
   gap: 4px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  overflow-x: hidden;
+  overflow-y: visible;
   border: 1px solid var(--ribbon-border);
   border-top: 0;
   border-radius: 0 0 12px 12px;
   background: var(--monaco-mobile-background);
   box-shadow: 0 6px 14px rgba(0, 0, 0, .18);
 }
-.monaco-mobile-ribbon-overflow::-webkit-scrollbar { display: none; }
 .monaco-mobile-ribbon-overflow[hidden] { display: none; }
 
 .monaco-mobile-ribbon-button {
@@ -262,10 +282,14 @@
 
 .monaco-mobile-ribbon[data-manually-hidden="true"],
 .monaco-mobile-ribbon[data-auto-hidden="true"] {
-  width: 44px;
-  height: 40px;
-  min-height: 40px;
-  padding: 2px;
+  position: absolute;
+  top: 0 !important;
+  right: 0 !important;
+  left: auto !important;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 1px;
   overflow: hidden;
   border: 1px solid var(--ribbon-border);
   border-radius: 10px;
@@ -303,6 +327,7 @@
   left: 4px !important;
   width: auto !important;
   max-width: calc(100% - 8px);
+  transform: none !important;
   z-index: 30;
 }
 
