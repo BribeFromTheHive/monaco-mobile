@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Make the selection ribbon responsive and endpoint aware
+
+- **Issue:** [#5](https://github.com/BribeFromTheHive/monaco-mobile/issues/5) requests start/end selection handles, a four-tab responsive ribbon, focus-based auto-hide, and layered collapse behavior. This also addresses the reopened [#4](https://github.com/BribeFromTheHive/monaco-mobile/issues/4) comment requiring Before/After to grow and shrink either selection edge while preserving the opposite endpoint.
+- **Change:** Replace the separate Before and After tabs with Edit, Find, Indent, and Select. Keep the tabs visible while command rows page below them. Select exposes one Before/After toggle only for a range, directional caret arrows, Word −/Word +, Home/End, Select All, and Deselect. Word/character changes clamp at the fixed endpoint. Put the start handle above its line and end handle below; preserve their orientation as a dragged endpoint crosses. Let ribbon buttons wrap, keep the four arrows in one group, right-align the edge toggle when space allows, and page wrapped rows two at a time with odd-row clamping. Add independent manual collapse and focus-based auto-hide; preserve control focus through ribbon rerenders and keep the Find widget visible while focused. Keep `showRibbon('before'|'after')` as compatibility aliases for Select.
+- **Regression:** Before the change the new mobile tests timed out because the Select tab and responsive/auto-hide controls did not exist. Added WebKit and Chromium coverage for selection preservation, char/word expansion and shrink on both edges, clamp behavior, caret-only navigation, double-tap selection, handle geometry and endpoint crossing, focus transfers through Find, and responsive row counts/paging.
+- **Validation:** `npm run test:e2e -- --workers=1` passed 64/64 tests: 32 on iPhone WebKit and 32 on Pixel Chromium. This includes responsive widths with one through four natural command rows, a five-row odd-clamp case, selection preservation, both endpoint character/word changes and clamps, control focus through Find, handle crossing/orientation, and double-tap spacing. `npm run build` and `npm run build:demo` passed; the demo build retains the existing nested-CSS and large-chunk warnings.
+
 ### Add a compact mobile editing ribbon
 
 - **Issue:** [BribeFromTheHive/monaco-mobile#4](https://github.com/BribeFromTheHive/monaco-mobile/issues/4) requests a fixed top ribbon for Edit, Find, Indent, Before, and After modes, with selection handling, deliberate Monaco actions, and Monaco Find/Replace controls docked beneath it.
