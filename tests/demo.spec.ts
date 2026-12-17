@@ -370,7 +370,7 @@ test('ribbon mode switches preserve selection and scroll state', async ({ page }
     }));
     expect(after.selection).toBe(before.selection);
     expect(after.position).toEqual(before.position);
-    expect(after.scrollTop).toBe(before.scrollTop);
+    expect(after.scrollTop, `scrollTop after switching to ${mode}`).toBe(before.scrollTop);
   }
   await page.getByRole('tab', { name: 'Edit' }).tap();
   await page.getByRole('button', { name: 'More actions' }).tap();
