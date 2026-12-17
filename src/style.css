@@ -80,7 +80,7 @@
   flex: 0 0 42px;
   width: 100%;
   min-width: 0;
-  gap: 6px;
+  gap: 4px;
   border-bottom: 1px solid var(--ribbon-border);
 }
 .monaco-mobile-ribbon-tabs {
@@ -88,13 +88,13 @@
   flex: 1 1 auto;
   align-items: center;
   min-width: 0;
-  gap: 4px;
+  gap: 3px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 .monaco-mobile-ribbon-tabs::-webkit-scrollbar { display: none; }
-.monaco-mobile-ribbon-viewport { position: relative; z-index: 1; width: 100%; min-width: 0; overflow: hidden; }
+.monaco-mobile-ribbon-viewport { position: relative; z-index: 1; width: 100%; min-width: 0; max-height: 104px; overflow: hidden; }
 .monaco-mobile-ribbon-content {
   position: relative;
   display: flex;
@@ -116,7 +116,19 @@
   gap: 3px 4px;
 }
 .monaco-mobile-ribbon-navigation { flex-wrap: wrap; width: 100%; }
-.monaco-mobile-ribbon-selection-actions { flex-wrap: nowrap; }
+.monaco-mobile-ribbon-selection-actions { flex: 0 0 auto; flex-wrap: nowrap; }
+.monaco-mobile-ribbon-boundary-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+}
+.monaco-mobile-ribbon-word-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+}
 .monaco-mobile-ribbon-overflow {
   position: absolute;
   top: calc(100% - 1px);
@@ -163,6 +175,10 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.monaco-mobile-ribbon-button.command {
+  border-color: var(--ribbon-border);
+  background: color-mix(in srgb, var(--monaco-mobile-foreground) 3%, transparent);
+}
 .monaco-mobile-ribbon-button.command:hover { background: var(--ribbon-hover); }
 .monaco-mobile-ribbon-button:focus-visible { outline: 2px solid var(--ribbon-selected); outline-offset: -2px; }
 .monaco-mobile-ribbon-button.mode {
@@ -171,23 +187,21 @@
   min-height: 40px;
   padding: 5px 8px;
   border: 1px solid transparent;
-  border-radius: 8px 8px 0 0;
+  border-radius: 8px;
   color: var(--ribbon-muted);
   font-weight: 600;
 }
 .monaco-mobile-ribbon-button.mode[aria-selected="true"] {
-  border-color: var(--ribbon-border);
-  border-bottom-color: var(--monaco-mobile-background);
   background: var(--ribbon-selected-wash);
   color: var(--ribbon-selected);
 }
 .monaco-mobile-ribbon-button.mode[aria-selected="true"]::after {
   position: absolute;
-  right: 8px;
-  bottom: -1px;
-  left: 8px;
-  height: 3px;
-  border-radius: 2px 2px 0 0;
+  right: 10px;
+  bottom: 1px;
+  left: 10px;
+  height: 2px;
+  border-radius: 2px;
   background: var(--ribbon-selected);
   content: '';
 }
@@ -205,10 +219,10 @@
 }
 .monaco-mobile-ribbon-button.edge-toggle {
   margin-left: auto;
-  min-width: 96px;
-  padding-inline: 10px;
-  border-color: var(--ribbon-border);
-  border-radius: 999px;
+  min-width: 104px;
+  padding-inline: 11px;
+  border-color: color-mix(in srgb, var(--ribbon-selected) 42%, var(--ribbon-border));
+  border-radius: 10px;
   background: var(--ribbon-selected-wash);
   font-weight: 650;
 }

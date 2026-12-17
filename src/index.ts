@@ -330,7 +330,13 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const items = [...content.querySelectorAll<HTMLElement>('.monaco-mobile-ribbon-button, [data-testid="ribbon-arrows"]')]
             .filter((item) => item.getClientRects().length > 0);
         const contentTop = content.getBoundingClientRect().top;
-        const tops = [...new Set(items.map((item) => Math.round(item.getBoundingClientRect().top - contentTop)))].sort((a, b) => a - b);
+        const itemTops = items.map((item) => Math.round(item.getBoundingClientRect().top - contentTop)).sort((a, b) => a - b);
+        // The arrow group and its buttons can differ by a couple of pixels due
+        // to alignment. They still occupy one visual row and must page together.
+        const tops = itemTops.reduce<number[]>((rows, top) => {
+            if (!rows.length || top - rows[rows.length - 1] > 3) rows.push(top);
+            return rows;
+        }, []);
         const compact = manuallyHidden || autoHidden;
         const previousRowCount = ribbonRowCount;
         const wasAtBottom = ribbonWindowStart >= Math.max(0, previousRowCount - 2);
@@ -351,9 +357,13 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             const hidden = compact;
             const first = tops[ribbonWindowStart] ?? tops[0] ?? 0;
             const lastRow = tops[Math.min(tops.length - 1, ribbonWindowStart + 1)] ?? first;
-            const rowBottom = Math.max(...items.filter((item) => Math.abs(Math.round(item.getBoundingClientRect().top - content.getBoundingClientRect().top) - lastRow) < 2)
-                .map((item) => item.getBoundingClientRect().bottom - content.getBoundingClientRect().top), lastRow + 44);
-            const height = hidden ? '0px' : ribbonRowCount > 2 ? `${rowBottom - first + 6}px` : '';
+            const contentOffset = content.getBoundingClientRect().top;
+            const rowBottoms = tops.map((rowTop) => Math.max(...items
+                .filter((item) => Math.abs(Math.round(item.getBoundingClientRect().top - contentOffset) - rowTop) <= 3)
+                .map((item) => item.getBoundingClientRect().bottom - contentOffset), rowTop + 44));
+            const pageHeight = Math.max(0, ...tops.slice(0, -1).map((rowTop, index) => rowBottoms[index + 1] - rowTop + 6));
+            const rowBottom = rowBottoms[Math.min(tops.length - 1, ribbonWindowStart + 1)] ?? lastRow + 44;
+            const height = hidden ? '0px' : ribbonRowCount > 2 ? `${Math.max(pageHeight, rowBottom - first + 6)}px` : '';
             const transform = hidden ? 'translateY(0)' : `translateY(-${first}px)`;
             if (viewport.style.height !== height) { viewport.style.height = height; layoutChanged = true; }
             if (content.style.transform !== transform) { content.style.transform = transform; layoutChanged = true; }
@@ -563,15 +573,26 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             navigation.appendChild(arrowGroup);
             const currentRange = Boolean(editor.getSelection() && !editor.getSelection()!.isEmpty());
             let selectionActions: HTMLElement | undefined;
+            const wordGroup = document.createElement('div');
+            wordGroup.className = 'monaco-mobile-ribbon-word-group';
+            wordGroup.dataset.testid = 'ribbon-word-commands';
             for (const operation of currentRange
-                ? [{ label: 'Word −', op: 'shrinkWord' }, { label: 'Word +', op: 'growWord' }, { label: 'Home', op: 'home' }, { label: 'End', op: 'end' }]
-                : [{ label: 'Word left', op: 'wordLeft' }, { label: 'Word right', op: 'wordRight' }, { label: 'Home', op: 'home' }, { label: 'End', op: 'end' }]) {
-                addButton(navigation, operation.label, () => {
+                ? [{ label: 'Word −', op: 'shrinkWord' }, { label: 'Word +', op: 'growWord' }]
+                : [{ label: 'Word left', op: 'wordLeft' }, { label: 'Word right', op: 'wordRight' }]) {
+                addButton(wordGroup, operation.label, () => {
                     if (operation.op === 'wordLeft') moveSelectionEdge('before', 'word');
                     else if (operation.op === 'wordRight') moveSelectionEdge('after', 'word');
                     else moveSelectionEdge(selectionEdge, operation.op);
                 });
             }
+            navigation.appendChild(wordGroup);
+            const boundaryGroup = document.createElement('div');
+            boundaryGroup.className = 'monaco-mobile-ribbon-boundary-group';
+            boundaryGroup.dataset.testid = 'ribbon-boundaries';
+            for (const operation of [{ label: 'Home', op: 'home' }, { label: 'End', op: 'end' }]) {
+                addButton(boundaryGroup, operation.label, () => moveSelectionEdge(selectionEdge, operation.op));
+            }
+            navigation.appendChild(boundaryGroup);
             if (currentRange) {
                 const edgeIcon = selectionEdge === 'before'
                     ? '<path d="M6 4v16M9 8h9v8H9zM15 12H7m3-3-3 3 3 3"/>'
@@ -584,15 +605,15 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 toggle.dataset.testid = 'ribbon-edge-toggle';
                 toggle.dataset.edge = selectionEdge;
                 toggle.setAttribute('aria-pressed', String(selectionEdge === 'before'));
-                navigation.appendChild(toggle);
                 selectionActions = document.createElement('div');
                 selectionActions.className = 'monaco-mobile-ribbon-selection-actions';
                 selectionActions.dataset.testid = 'ribbon-selection-actions';
                 addButton(selectionActions, 'Select All', () => moveSelectionEdge(selectionEdge, 'all'));
                 addButton(selectionActions, 'Deselect', () => moveSelectionEdge(selectionEdge, 'deselect'));
+                navigation.appendChild(selectionActions);
+                navigation.appendChild(toggle);
             }
             editRow.appendChild(navigation);
-            if (selectionActions) editRow.appendChild(selectionActions);
         }
         const viewport = document.createElement('div');
         viewport.className = 'monaco-mobile-ribbon-viewport';
@@ -605,7 +626,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         collapse.type = 'button';
         collapse.className = 'monaco-mobile-ribbon-button ribbon-collapse';
         const expanding = manuallyHidden || autoHidden || revealingRibbon;
-        collapse.setAttribute('aria-label', expanding ? 'Expand ribbon' : 'Collapse ribbon');
+        const atFinalPage = ribbonWindowStart >= Math.max(0, ribbonRowCount - 2);
+        const collapseLabel = manuallyHidden || autoHidden ? 'Expand ribbon'
+            : revealingRibbon && !atFinalPage ? 'Show more ribbon rows'
+                : ribbonWindowStart > 0 ? 'Show previous ribbon rows' : 'Collapse ribbon';
+        collapse.setAttribute('aria-label', collapseLabel);
         const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         chevron.setAttribute('viewBox', '0 0 20 20');
         chevron.setAttribute('aria-hidden', 'true');
@@ -615,19 +640,17 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         chevron.appendChild(chevronPath);
         collapse.appendChild(chevron);
         collapse.addEventListener('click', () => {
-            if (manuallyHidden || autoHidden) {
+            if (collapseLabel === 'Expand ribbon') {
                 manuallyHidden = false;
                 autoHidden = false;
                 ribbonWindowStart = ribbonRowCount > 2 ? 0 : ribbonWindowStart;
                 revealingRibbon = ribbonRowCount > 2;
-            } else if (revealingRibbon && ribbonRowCount > 2 && ribbonWindowStart < ribbonRowCount - 2) {
+            } else if (collapseLabel === 'Show more ribbon rows') {
                 ribbonWindowStart = Math.min(ribbonRowCount - 2, ribbonWindowStart + 2);
                 if (ribbonWindowStart >= ribbonRowCount - 2) revealingRibbon = false;
-            }
-            else if (revealingRibbon) revealingRibbon = false;
-            else if (ribbonRowCount <= 2) manuallyHidden = true;
-            else if (ribbonWindowStart > 0) ribbonWindowStart = Math.max(0, ribbonWindowStart - 2);
-            else manuallyHidden = true;
+            } else if (collapseLabel === 'Show previous ribbon rows') {
+                ribbonWindowStart = Math.max(0, ribbonWindowStart - 2);
+            } else manuallyHidden = true;
             collapse.focus({ preventScroll: true });
             renderMenu();
             touchMenu.querySelector<HTMLButtonElement>('[data-testid="ribbon-collapse"]')?.focus({ preventScroll: true });
