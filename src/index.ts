@@ -609,7 +609,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const onTouchStart = (event: TouchEvent) => {
         const touch = event.touches[0];
         const target = event.target instanceof Element ? event.target : null;
-        if (!touch || !target || target.closest('.minimap, .scrollbar, .margin, .suggest-widget, .monaco-editor-hover, .monaco-editor-overlaymessage, .monaco-mobile-ribbon, .touch-selection-handle')) return;
+        if (!touch || !target || target.closest('.minimap, .scrollbar, .margin, .suggest-widget, .find-widget, .monaco-editor-hover, .monaco-editor-overlaymessage, .monaco-mobile-ribbon, .touch-selection-handle')) return;
         const position = getPosition(touch.clientX, touch.clientY);
         focusEditor();
         hideMenu();
@@ -669,7 +669,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const onPointerDown = (event: PointerEvent) => {
         if (event.pointerType !== 'touch') return;
         const target = event.target instanceof Element ? event.target : null;
-        if (!target || target.closest('.suggest-widget, .monaco-editor-hover, .monaco-editor-overlaymessage')) return;
+        if (!target || target.closest('.monaco-mobile-ribbon, .touch-selection-handle, .find-widget, .suggest-widget, .monaco-editor-hover, .monaco-editor-overlaymessage')) return;
         const selection = editor.getSelection();
         const position = getPosition(event.clientX, event.clientY);
         if (!position || !selection || selection.isEmpty() || inside(position, selection)) return;

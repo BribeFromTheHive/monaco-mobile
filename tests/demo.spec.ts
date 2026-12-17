@@ -151,15 +151,12 @@ test('clipboard action icons use one monochrome vector style on mobile', async (
   for (const label of ['Copy', 'Cut', 'Paste', 'Delete']) {
     const item = page.getByRole('button', { name: label, exact: true });
     await expect(item).toBeAttached();
-    await expect(item.locator('svg.monaco-mobile-ribbon-icon')).toHaveCount(1);
-    const style = await item.locator('svg').evaluate((svg) => ({
-      size: getComputedStyle(svg).width,
-      stroke: getComputedStyle(svg).stroke,
-      width: getComputedStyle(svg).strokeWidth,
-    }));
-    expect(style.size).toBe('19px');
-    expect(style.stroke).not.toBe('none');
-    expect(style.width).toBe('1.8px');
+    const icon = item.locator('svg.monaco-mobile-ribbon-icon');
+    await expect(icon).toHaveCount(1);
+    await expect(icon).toHaveCSS('width', '19px');
+    await expect(icon).toHaveCSS('height', '19px');
+    await expect(icon).toHaveCSS('stroke-width', '1.8px');
+    await expect(icon).not.toHaveCSS('stroke', 'none');
   }
 });
 
@@ -238,16 +235,20 @@ test('Before and After move independent selection edges and expose full-size wor
   await page.goto('/');
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-  await page.getByRole('tab', { name: 'Before' }).click();
+  await page.getByRole('tab', { name: 'Before' }).tap();
   await expect(page.getByRole('tab', { name: 'Before' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: 'Character', exact: true }).click();
   let selection = await page.evaluate(() => window.demoEditor.getSelection());
+  expect(selection).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 22 });
+  await page.getByRole('button', { name: 'Character', exact: true }).tap();
+  selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(8);
   expect(selection?.endColumn).toBe(22);
 
-  await page.getByRole('tab', { name: 'After' }).click();
+  await page.getByRole('tab', { name: 'After' }).tap();
   await expect(page.getByRole('tab', { name: 'After' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: 'Character', exact: true }).click();
+  selection = await page.evaluate(() => window.demoEditor.getSelection());
+  expect(selection).toMatchObject({ startLineNumber: 3, startColumn: 8, endLineNumber: 3, endColumn: 22 });
+  await page.getByRole('button', { name: 'Character', exact: true }).tap();
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(8);
   expect(selection?.endColumn).toBe(23);
@@ -260,11 +261,11 @@ test('Before and After move independent selection edges and expose full-size wor
   expect(minusWidth).toBeGreaterThanOrEqual(44);
   expect(plusWidth).toBeGreaterThanOrEqual(44);
 
-  await wordMinus.click();
+  await wordMinus.tap();
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(8);
   expect(selection?.endColumn).toBe(14);
-  await page.getByRole('button', { name: 'Deselect' }).click();
+  await page.getByRole('button', { name: 'Deselect' }).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
 });
 
@@ -346,9 +347,9 @@ test('Find keyboard shortcut and ribbon controls share Monaco search, Replace Al
   await expect(widget.getByRole('button', { name: 'Previous Match' })).toBeVisible();
   await expect(widget.getByRole('button', { name: 'Next Match' })).toBeVisible();
   await expect(widget.locator('.matchesCount')).toContainText('of');
-  await widget.getByRole('checkbox', { name: /Use Regular Expression/ }).click();
+  await widget.getByRole('checkbox', { name: /Use Regular Expression/ }).tap();
   await expect(widget.getByRole('checkbox', { name: /Use Regular Expression/ })).toHaveAttribute('aria-checked', 'true');
-  await widget.getByRole('checkbox', { name: /Use Regular Expression/ }).click();
+  await widget.getByRole('checkbox', { name: /Use Regular Expression/ }).tap();
   await widget.locator('input, textarea').nth(1).fill('hello');
   await widget.getByRole('button', { name: /Replace All/ }).click();
   await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).not.toContain('greet');
