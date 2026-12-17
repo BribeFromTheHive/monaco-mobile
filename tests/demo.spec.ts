@@ -500,6 +500,8 @@ test('focus auto-hide leaves a compact ribbon and restores its previous state', 
   await page.getByRole('button', { name: 'Auto-hide ribbon' }).tap();
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
   await page.evaluate(() => window.demoMobile.showRibbon('select'));
+  await expect.poll(async () => page.locator('[data-testid="ribbon-viewport"]').evaluate((viewport) =>
+    viewport.getBoundingClientRect().height)).toBeGreaterThan(0);
 
   const expanded = await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
@@ -675,7 +677,11 @@ test('ribbon wraps and its collapse control pages wrapped rows', async ({ page }
   await page.addStyleTag({ content: '[data-testid="ribbon-content"] [aria-label="Word +"] { flex-basis: 100% !important; }' });
   await page.evaluate(() => { window.demoEditor.layout(); window.dispatchEvent(new Event('resize')); });
   await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-row-count'))).toBeGreaterThanOrEqual(5);
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let frames = 0;
+    const settle = () => { if (++frames === 6) resolve(); else requestAnimationFrame(settle); };
+    requestAnimationFrame(settle);
+  }));
   const syntheticRowCount = Number(await ribbon.getAttribute('data-ribbon-row-count'));
   await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-window-start')))
     .toBeLessThanOrEqual(syntheticRowCount - 2);
@@ -689,10 +695,19 @@ test('ribbon wraps and its collapse control pages wrapped rows', async ({ page }
     window.dispatchEvent(new Event('resize'));
   });
   await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-row-count'))).toBeGreaterThanOrEqual(5);
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let frames = 0;
+    const settle = () => { if (++frames === 6) resolve(); else requestAnimationFrame(settle); };
+    requestAnimationFrame(settle);
+  }));
   expect(Number(await ribbon.getAttribute('data-ribbon-window-start')))
     .toBeLessThanOrEqual(Number(await ribbon.getAttribute('data-ribbon-row-count')) - 2);
-  await page.getByRole('button', { name: 'Collapse ribbon' }).tap();
-  await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-window-start'))).toBe(0);
+  while (Number(await ribbon.getAttribute('data-ribbon-window-start')) > 0) {
+    const previousStart = Number(await ribbon.getAttribute('data-ribbon-window-start'));
+    await page.getByRole('button', { name: 'Collapse ribbon' }).tap();
+    await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-window-start')))
+      .toBe(Math.max(0, previousStart - 2));
+  }
   await page.getByRole('button', { name: 'Collapse ribbon' }).tap();
   await expect(ribbon).toHaveAttribute('data-manually-hidden', 'true');
   await page.getByRole('button', { name: 'Expand ribbon' }).tap();

@@ -1112,6 +1112,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         showRibbon: (mode: MonacoMobileRibbonMode = 'edit') => {
             if (mode === 'before' || mode === 'after') selectionEdge = mode;
             ribbonMode = mode === 'before' || mode === 'after' ? 'select' : mode;
+            autoHidden = false;
             moreExpanded = false;
             renderMenu();
             updateRibbonLayout();
