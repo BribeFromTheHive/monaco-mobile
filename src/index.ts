@@ -152,6 +152,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let handlesVisible = false;
     let menuInteraction = false;
     let menuTimer = 0;
+    let blurGeneration = 0;
     let frame = 0;
     const getRibbonInset = () => manuallyHidden || autoHidden
         ? compactRibbonHeight
@@ -955,7 +956,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         updateRibbonLayout();
     };
     const findWidgetObserver = new MutationObserver(() => requestAnimationFrame(updateFindWidgetDock));
-    const onBlur = () => requestAnimationFrame(() => {
+    const onBlur = () => {
+        const generation = ++blurGeneration;
+        requestAnimationFrame(() => {
+        if (generation !== blurGeneration) return;
         if (menuInteraction || editor.hasTextFocus()) return;
         if (touchMenu.contains(document.activeElement)) return;
         if (node.querySelector<HTMLElement>('.find-widget:focus-within')) {
@@ -970,7 +974,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         }
         showHandles(false);
         hideMenu();
-    });
+        });
+    };
     const checkRibbonFocus = () => {
         const generation = ++focusGeneration;
         requestAnimationFrame(() => {
@@ -1110,12 +1115,16 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         dispose,
         refresh: () => { updateHandles(); renderMenu(); updateRibbonLayout(); },
         showRibbon: (mode: MonacoMobileRibbonMode = 'edit') => {
+            blurGeneration++;
             if (mode === 'before' || mode === 'after') selectionEdge = mode;
             ribbonMode = mode === 'before' || mode === 'after' ? 'select' : mode;
             autoHidden = false;
             moreExpanded = false;
             renderMenu();
             updateRibbonLayout();
+            if (autoHideEnabled && !editor.hasTextFocus()) {
+                touchMenu.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+            }
         },
     };
     attachedEditors.set(editor, controller);
