@@ -543,7 +543,7 @@ test('ribbon auto-hide keeps focused controls visible and manual collapse revers
 });
 
 test('focus auto-hide leaves a compact ribbon and restores its previous state', async ({ page }, testInfo) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   await page.getByRole('button', { name: 'More actions' }).tap();
   await page.getByRole('button', { name: 'Auto-hide ribbon' }).tap();
@@ -608,7 +608,7 @@ test('focus auto-hide leaves a compact ribbon and restores its previous state', 
 });
 
 test('latest mobile regression checklist: outside taps, touch scroll, compact anchor, and find spacing', async ({ page }, testInfo) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   await page.getByRole('button', { name: 'More actions' }).tap();
   await page.getByRole('button', { name: 'Auto-hide ribbon' }).tap();
@@ -720,7 +720,7 @@ test('More exposes commands without requiring horizontal swipe', async ({ page }
 });
 
 test('Before/After stays on a natural navigation row at phone widths', async ({ page }) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   for (const width of [430, 390, 320, 280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -768,7 +768,7 @@ test('Before/After stays on a natural navigation row at phone widths', async ({ 
 });
 
 test('ribbon wraps and its collapse control pages wrapped rows', async ({ page }, testInfo) => {
-  await page.goto('/');
+  await page.goto(demoUrl);
   await page.setViewportSize({ width: 900, height: 900 });
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('#editor')!.style.width = '900px';
