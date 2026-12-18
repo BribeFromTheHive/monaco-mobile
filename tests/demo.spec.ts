@@ -2171,22 +2171,15 @@ test('ordinary tap outside the selection deselects while keeping the ribbon avai
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-  await page.evaluate(() => {
+  const tapPoint = await page.evaluate(() => {
     const editor = window.demoEditor;
-    const position = { lineNumber: 3, column: 31 };
+    const position = { lineNumber: 4, column: 2 };
     const visible = editor.getScrolledVisiblePosition(position);
-    const surface = document.querySelector<HTMLElement>('#editor .view-lines');
     const bounds = document.querySelector<HTMLElement>('#editor .monaco-editor')?.getBoundingClientRect();
-    if (!visible || !surface || !bounds) throw new Error('Could not locate the deselection tap target.');
-    const target = document.elementFromPoint(bounds.left + visible.left, bounds.top + visible.top + visible.height / 2) as Element;
-    const touch = { identifier: 1, target, clientX: bounds.left + visible.left, clientY: bounds.top + visible.top + visible.height / 2 } as Touch;
-    const start = new Event('touchstart', { bubbles: true }) as TouchEvent;
-    Object.defineProperties(start, { touches: { value: [touch] }, targetTouches: { value: [touch] }, changedTouches: { value: [touch] } });
-    target.dispatchEvent(start);
-    const end = new Event('touchend', { bubbles: true }) as TouchEvent;
-    Object.defineProperties(end, { touches: { value: [] }, changedTouches: { value: [touch] } });
-    target.dispatchEvent(end);
+    if (!visible || !bounds) throw new Error('Could not locate the deselection tap target.');
+    return { x: bounds.left + visible.left, y: bounds.top + visible.top + visible.height / 2 };
   });
+  await page.touchscreen.tap(tapPoint.x, tapPoint.y);
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
 });

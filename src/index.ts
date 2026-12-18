@@ -43,7 +43,7 @@ export type MonacoMobileOptions = {
 export type MonacoMobileController = { dispose(): void; refresh(): void; showRibbon(mode?: MonacoMobileRibbonMode): void };
 type Editor = monacoEditor.IStandaloneCodeEditor;
 type Selection = import('monaco-editor').Selection;
-type Gesture = { x: number; y: number; position?: MonacoMobilePosition; moved: boolean; longPressed: boolean; timer: number };
+type Gesture = { x: number; y: number; position?: MonacoMobilePosition; initialSelection?: Selection; moved: boolean; longPressed: boolean; timer: number };
 type Drag = { edge: 'start' | 'end'; fixed: MonacoMobilePosition; moving: MonacoMobilePosition; pointerId: number };
 type Point = { x: number; y: number };
 type MenuEntry = { id: string; label: string; mobileAction?: MonacoMobileAction; customAction?: MonacoMobileCustomAction; editorAction?: monacoEditor.IEditorAction; icon?: string };
@@ -143,6 +143,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
 
     let disposed = false;
     let gesture: Gesture | null = null;
+    let pendingTouchSelection: Selection | undefined;
     let tapSequence: { position: MonacoMobilePosition; at: number; count: number } | null = null;
     let drag: Drag | null = null;
     let menuAnchor: { x: number; y: number; position: MonacoMobilePosition } | null = null;
@@ -977,7 +978,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         outsideDismissed = false;
         const position = getPosition(touch.clientX, touch.clientY);
         hideMenu();
-        const current: Gesture = { x: touch.clientX, y: touch.clientY, position, moved: false, longPressed: false, timer: 0 };
+        const selection = pendingTouchSelection ?? editor.getSelection();
+        pendingTouchSelection = undefined;
+        const current: Gesture = { x: touch.clientX, y: touch.clientY, position,
+            initialSelection: selection && !selection.isEmpty() ? selection : undefined,
+            moved: false, longPressed: false, timer: 0 };
         current.timer = window.setTimeout(() => {
             if (gesture !== current || current.moved || !current.position) return;
             current.longPressed = true;
@@ -1032,7 +1037,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             && previous.position.lineNumber === current.position.lineNumber
             && previousWord.startColumn === currentWord.startColumn && previousWord.endColumn === currentWord.endColumn;
         const count = same ? previous.count + 1 : 1;
-        const selection = editor.getSelection();
+        const selection = current.initialSelection ?? editor.getSelection();
         if (selection && !selection.isEmpty() && !inside(current.position, selection)) {
             if (currentWord) {
                 requestAnimationFrame(() => { selectWord(current.position); openMenuAfter(current.position!, current.x, current.y); });
@@ -1059,6 +1064,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (!target || target.closest('.monaco-mobile-ribbon, .touch-selection-handle, .find-widget, .suggest-widget, .monaco-editor-hover, .monaco-editor-overlaymessage')) return;
         outsideDismissed = false;
         const selection = editor.getSelection();
+        pendingTouchSelection = selection && !selection.isEmpty() ? selection : undefined;
         const position = getPosition(event.clientX, event.clientY);
         if (!position || !selection || selection.isEmpty() || inside(position, selection)) return;
         const model = editor.getModel();
@@ -1072,6 +1078,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         editor.setPosition(position, 'monaco-mobile-caret');
         showHandles(false);
         hideMenu();
+        event.preventDefault();
+        event.stopPropagation();
         tapSequence = null;
     };
     const onContextMenu = (event: MouseEvent) => {
