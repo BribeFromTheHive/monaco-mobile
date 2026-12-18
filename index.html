@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>Monaco Mobile · proof of concept</title>
+    <script type="module" crossorigin src="./assets/index-793264fc.js"></script>
+    <link rel="stylesheet" href="./assets/index-e909985e.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Proof of concept</p>
+        <h1>Monaco Mobile</h1>
+        <p>Try touch selection and the ribbon. Type <code>console.</code> and choose Trigger Suggest.</p>
+        <nav>
+          <a href="https://bribefromthehive.github.io/vjass2lua-react/">vJass2Lua app</a>
+          <a href="https://github.com/BribeFromTheHive/vjass2lua-react">GitHub repository</a>
+        </nav>
+      </header>
+      <section class="editor-card" aria-label="Interactive demo">
+        <div class="toolbar"><span>TypeScript sample</span></div>
+        <div id="editor"></div>
+        <div id="disposed-menu" hidden>
+          <button id="disposed-main-menu" type="button" aria-expanded="false">☰ Main menu</button>
+          <div id="disposed-actions" hidden>
+            <button id="disposed-recreate" type="button">Recreate editor</button>
+          </div>
+        </div>
+      </section>
+      <p class="hint">On a touch device, long-press a word to open the editing ribbon at the top of the editor. On desktop, use browser device emulation or a viewport under 700px to try touch controls. Recreate the editor after disposing it.</p>
+    </main>
+    
+  </body>
+</html>
