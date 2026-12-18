@@ -292,22 +292,21 @@ test('ribbon starts auto-hidden and undo/redo expose their enabled state', async
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
 });
 
-test('Find & Replace is dedicated, Tools owns Monaco actions, and More keeps readable labels', async ({ page }) => {
+test('Find opens replace mode, Tools owns icon-backed Monaco actions, and the menu is separate', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
-  await expect(page.getByRole('tab', { name: 'Find & Replace' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Find' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Tools' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
-  const commandLabels = await page.locator('.monaco-mobile-ribbon-commands > button').evaluateAll((buttons) =>
-    buttons.map((button) => button.getAttribute('aria-label')));
-  expect(commandLabels.at(-1)).toBe('More actions');
+  await expect(page.locator('.monaco-mobile-ribbon-modes .ribbon-menu')).toBeVisible();
+  await expect(page.locator('.monaco-mobile-ribbon-commands .more')).toHaveCount(0);
   await page.getByRole('button', { name: 'More actions' }).tap();
-  await expect(page.getByRole('button', { name: 'Select all', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Select all', exact: true }).locator('svg')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Select all', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Tools' }).tap();
   await expect(page.getByRole('button', { name: 'Suggest', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Suggest', exact: true }).locator('svg')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Find & Replace' }).tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"] .find-close')).toHaveCount(0);
 });
@@ -316,11 +315,11 @@ test('selection command scroll position survives a command rerender', async ({ p
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   const viewport = page.locator('[data-testid="ribbon-viewport"]');
-  await page.getByRole('button', { name: 'More actions' }).tap();
-  await expect(page.getByRole('button', { name: 'Select all', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Select' }).tap();
+  await expect(page.getByRole('button', { name: 'Word −' })).toBeVisible();
   await viewport.evaluate((element) => { element.scrollLeft = element.scrollWidth; element.dispatchEvent(new Event('scroll', { bubbles: true })); });
   const before = await viewport.evaluate((element) => element.scrollLeft);
-  await page.getByRole('button', { name: 'Select all', exact: true }).tap();
+  await page.getByRole('button', { name: 'Select All', exact: true }).tap();
   await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThanOrEqual(before - 2);
 });
 
@@ -344,8 +343,7 @@ test('a normal long-press without a selection omits copy and cut', async ({ page
   await page.goto(demoUrl);
   await openMenuWithLongPressWithoutSelection(page);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
+  await page.getByRole('tab', { name: 'Select' }).tap();
   await expect(page.getByRole('button', { name: 'Select word' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Select line' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy' })).toHaveCount(0);
@@ -365,8 +363,7 @@ test('an existing single-line selection puts copy first and omits select word', 
   await expect(firstAction).toHaveAccessibleName('Copy');
   await expect(page.getByRole('button', { name: 'Cut' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Select word' })).toHaveCount(0);
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
+  await page.getByRole('tab', { name: 'Select' }).tap();
   await expect(page.getByRole('button', { name: 'Select line' })).toBeVisible();
 });
 
@@ -377,10 +374,9 @@ test('a multi-line selection omits select line', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Select word' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Select line' })).toHaveCount(0);
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Select line' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Select all' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Select' }).tap();
+  await expect(page.getByRole('button', { name: 'Select line' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Select All' })).toBeVisible();
 });
 
 test('clipboard action icons use one monochrome vector style on mobile', async ({ page }) => {
@@ -404,7 +400,7 @@ test('Replace keeps the selected word handles and docks the stock widget below t
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Find & Replace' }).tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
   const widget = page.locator('#editor .find-widget');
   await expect(widget).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
@@ -592,7 +588,7 @@ test('Select tab exposes a toggleable edge mode and no-selection cursor controls
   const tabAndCommands = await page.evaluate(() => ({
     modeBar: document.querySelector<HTMLElement>('.monaco-mobile-ribbon-modes')!.getBoundingClientRect().toJSON(),
     viewport: document.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]')!.getBoundingClientRect().toJSON(),
-    tabBottom: document.querySelector<HTMLElement>('[role="tab"][aria-label="Find & Replace"]')!.getBoundingClientRect().bottom,
+    tabBottom: document.querySelector<HTMLElement>('[role="tab"][aria-label="Find"]')!.getBoundingClientRect().bottom,
   }));
   expect(tabAndCommands.tabBottom).toBeLessThanOrEqual(tabAndCommands.viewport.top + 1);
   expect(tabAndCommands.modeBar.bottom).toBeLessThanOrEqual(tabAndCommands.viewport.top + 1);
@@ -647,7 +643,7 @@ test('ribbon auto-hide keeps focused controls visible and manual collapse revers
   await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
   const autoHide = page.getByRole('button', { name: 'Auto-hide ribbon' });
   await expect(autoHide).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('tab', { name: 'Find & Replace' }).tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
@@ -759,7 +755,7 @@ test('latest mobile regression checklist: outside taps, touch scroll, compact an
   await page.getByRole('tab', { name: 'Edit' }).tap();
   await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
   await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('tab', { name: 'Find & Replace' }).tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   const findLayout = await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
@@ -838,6 +834,7 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
   await page.goto(demoUrl);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { document.querySelector<HTMLElement>('#editor')!.style.width = '100%'; window.demoEditor.layout(); });
+  await page.evaluate(() => window.demoMobile.showRibbon('edit'));
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
   const assertAtMostTwoCommandRows = async (label: string) => {
@@ -882,7 +879,7 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
 
   await assertAtMostTwoCommandRows('Edit');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-edit.png');
-  await page.getByRole('tab', { name: 'Find & Replace' }).tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   await assertAtMostTwoCommandRows('Find');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-find.png');
@@ -1056,7 +1053,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
 
     history.push('start:editor-session');
     await expect(page.locator('.monaco-editor')).toBeVisible();
-    await touchTab('Find & Replace');
+    await touchTab('Find');
     const findInput = page.locator('#editor .find-widget textarea.input[aria-label="Find"]').first();
     await expect(findInput).toBeVisible();
     await tapInput('Find');
@@ -1124,8 +1121,8 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await touchButton('Less actions');
 
     history.push('select-all:visible-controls');
-    await touchButton('More actions');
-    await touchButton('Select all');
+    await touchTab('Select');
+    await touchButton('Select All');
     const fullSelection = await page.evaluate(() => window.demoEditor.getSelection());
     expect(fullSelection?.startLineNumber).toBe(1);
     expect(fullSelection?.startColumn).toBe(1);
@@ -1181,7 +1178,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
   await page.context().tracing.stop();
 });
 
-test('More exposes commands without requiring horizontal swipe', async ({ page }, testInfo) => {
+test('More exposes ribbon settings without duplicating editing commands', async ({ page }, testInfo) => {
   await page.goto(demoUrl);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { document.querySelector<HTMLElement>('#editor')!.style.width = '100%'; window.demoEditor.layout(); });
@@ -1199,10 +1196,11 @@ test('More exposes commands without requiring horizontal swipe', async ({ page }
   }; });
   await saveRibbonScreenshot(page, testInfo, 'more-open-two-total-rows.png');
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
-  expect(metrics.count).toBeGreaterThan(1);
-  expect(metrics.clientHeight).toBeGreaterThan(80);
-  expect(metrics.clientHeight).toBeLessThanOrEqual(280);
-  expect(metrics.visibleRows, JSON.stringify(metrics)).toBeGreaterThan(1);
+  expect(metrics.count).toBe(1);
+  expect(metrics.clientHeight).toBeGreaterThan(40);
+  expect(metrics.clientHeight).toBeLessThanOrEqual(100);
+  expect(metrics.visibleRows, JSON.stringify(metrics)).toBe(1);
+  await expect(overflow.getByRole('button', { name: 'Auto-hide ribbon' })).toBeVisible();
   for (const button of await overflow.getByRole('button').all()) {
     await expect(button).toBeVisible();
     await button.scrollIntoViewIfNeeded();
@@ -1271,7 +1269,7 @@ test('edit commands use a horizontally scrollable command row without header pag
     window.demoMobile.showRibbon('edit');
   });
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
-  const commands = ribbon.locator('[data-testid="ribbon-viewport"]');
+  const commands = ribbon.locator('.monaco-mobile-ribbon-tabs');
   await expect(ribbon.locator('[data-testid^="ribbon-page-"]')).toHaveCount(0);
   const metrics = await commands.evaluate((element) => ({
     overflowX: getComputedStyle(element).overflowX,
@@ -1281,7 +1279,7 @@ test('edit commands use a horizontally scrollable command row without header pag
   }));
   expect(['auto', 'scroll']).toContain(metrics.overflowX);
   expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
-  expect(metrics.labels).toEqual(expect.arrayContaining(['Undo', 'Redo']));
+  expect(metrics.labels).toEqual(expect.arrayContaining(['Edit', 'Find', 'Indent', 'Select', 'Tools']));
 });
 
 test('selection gestures preserve the Select tab for repeated word changes and line selection', async ({ page }) => {
@@ -1678,12 +1676,12 @@ test('Find keyboard shortcut and ribbon controls share Monaco search, Replace Al
   const widget = page.locator('#editor .find-widget');
   await expect(widget).toBeVisible();
   await expect(widget.locator('input, textarea').first()).toBeFocused();
-  await expect(page.getByRole('tab', { name: 'Find & Replace' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Find' })).toHaveAttribute('aria-selected', 'true');
   await expect(widget.locator('input, textarea').first()).toHaveValue('greet');
   await page.locator('#editor .find-widget .button.codicon-widget-close').tap();
   await expect(widget).toHaveAttribute('aria-hidden', 'true');
 
-  await page.getByRole('tab', { name: 'Find & Replace' }).tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(widget).toBeVisible();
   await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeFocused();
   await expect(widget.locator('.matchesCount')).toContainText('of');
@@ -1721,7 +1719,7 @@ test('read-only editors keep search while preventing ribbon edits and replacemen
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cut' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Find & Replace' }).tap();
+  await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   const widget = page.locator('#editor .find-widget');
@@ -1736,15 +1734,14 @@ test('ribbon selection commands select a word and all text without dismissing th
     window.demoEditor.setPosition({ lineNumber: 3, column: 9 });
     window.demoMobile.showRibbon('edit');
   });
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
+  await page.getByRole('tab', { name: 'Select' }).tap();
   await page.getByRole('button', { name: 'Select word' }).tap();
   await expect.poll(() => page.evaluate(() => window.demoEditor.getModel()!.getValueInRange(window.demoEditor.getSelection()!))).toBe('greet');
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
-  await page.getByRole('button', { name: 'Select all' }).tap();
+  await page.getByRole('tab', { name: 'Select' }).tap();
+  await page.getByRole('button', { name: 'Select All' }).tap();
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
+  await page.getByRole('tab', { name: 'Edit' }).tap();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
 });
@@ -1790,12 +1787,12 @@ test('editor context menu exposes mobile selection actions', async ({ page }) =>
   await dispatchContextMenuAtCaret(page);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await expect(page.locator('.context-view:visible')).toHaveCount(0);
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
+  await page.getByRole('tab', { name: 'Select' }).tap();
   await page.getByRole('button', { name: 'Select line' }).tap();
   const selection = await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty());
   expect(selection).toBe(false);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+  await page.getByRole('tab', { name: 'Edit' }).tap();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy' })).toHaveCount(1);
   await (await bringRibbonCommandIntoViewport(page, 'Copy')).tap();
@@ -1845,10 +1842,10 @@ test('demo TypeScript suggestions provide console methods for Trigger Suggest', 
 test('select word and select all keep the menu open for copying the new selection', async ({ page }) => {
   await page.goto(demoUrl);
   await openMenuWithLongPressWithoutSelection(page);
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
+  await page.getByRole('tab', { name: 'Select' }).tap();
   await page.getByRole('button', { name: 'Select word' }).tap();
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+  await page.getByRole('tab', { name: 'Edit' }).tap();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await (await bringRibbonCommandIntoViewport(page, 'Copy')).tap();
   await expect.poll(() => page.evaluate(() => window.demoClipboard)).toBe('greet');
@@ -1865,10 +1862,10 @@ test('select word and select all keep the menu open for copying the new selectio
       clientX: bounds.left + visible.left + 2, clientY: bounds.top + visible.top + visible.height / 2 }));
   });
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
-  await page.getByRole('button', { name: 'Select all' }).tap();
+  await page.getByRole('tab', { name: 'Select' }).tap();
+  await page.getByRole('button', { name: 'Select All' }).tap();
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+  await page.getByRole('tab', { name: 'Edit' }).tap();
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await (await bringRibbonCommandIntoViewport(page, 'Copy')).tap();
   await expect.poll(() => page.evaluate(() => window.demoClipboard)).toContain('console.log(greet("Monaco Mobile"))');
@@ -1887,10 +1884,7 @@ test('menu actions follow read-only state and include Delete for editable select
 
   await page.evaluate(() => { window.demoEditor.updateOptions({ readOnly: false }); window.demoMobile.refresh(); });
   await expect(page.getByRole('button', { name: 'Cut' })).toBeVisible();
-  await (await bringRibbonCommandIntoViewport(page, 'More actions')).tap();
-  await expect(page.locator('.monaco-mobile-ribbon-overflow')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete' })).toBeVisible();
-  await clickAtVisibleCenter(page, page.getByRole('button', { name: 'Less actions' }));
   await (await bringRibbonCommandIntoViewport(page, 'Delete')).tap();
   await expect.poll(() => page.evaluate(() => window.demoEditor.getModel()!.getLineContent(3))).toBe('const : Greeting = (name) => {');
 });

@@ -134,6 +134,14 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
+.monaco-mobile-ribbon-button.ribbon-menu {
+  order: 0;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  margin: 0;
+  padding: 7px;
+}
 .monaco-mobile-ribbon-tabs::-webkit-scrollbar { display: none; }
 .monaco-mobile-ribbon-viewport { position: relative; z-index: 3; width: 100%; min-width: 0; max-height: 45px; margin-top: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .monaco-mobile-ribbon-viewport::-webkit-scrollbar { display: none; }
@@ -173,7 +181,7 @@
 }
 .monaco-mobile-ribbon-overflow {
   position: absolute;
-  top: 90px;
+  top: 42px;
   left: 4px;
   right: 4px;
   z-index: 2147483647;
@@ -237,8 +245,9 @@
 }
 .monaco-mobile-ribbon-button.more {
   order: 20;
-  margin-left: 4px;
+  margin-left: 0;
 }
+.monaco-mobile-ribbon-button.more.ribbon-menu { order: 0; }
 .monaco-mobile-ribbon-button.icon-only span {
   position: absolute;
   width: 1px;
@@ -256,8 +265,8 @@
 }
 .monaco-mobile-ribbon-button:focus-visible { outline: 2px solid var(--ribbon-selected); outline-offset: -2px; }
 .monaco-mobile-ribbon-button.mode {
-  flex: 1 1 0;
-  min-width: 40px;
+  flex: 0 0 auto;
+  min-width: 62px;
   min-height: 40px;
   padding: 5px 8px;
   border: 1px solid transparent;
@@ -338,12 +347,20 @@
   width: 36px;
   min-width: 36px;
   min-height: 36px;
-  margin-left: auto;
-  margin-right: -6px;
+  margin-left: 4px;
+  margin-right: 0;
   padding: 7px;
   border-color: var(--ribbon-border);
   border-radius: 9px;
   color: var(--ribbon-muted);
+}
+.monaco-mobile-ribbon:not([data-manually-hidden="true"]):not([data-auto-hidden="true"]) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.monaco-mobile-ribbon:not([data-manually-hidden="true"]):not([data-auto-hidden="true"]) .monaco-mobile-ribbon-modes {
+  background: transparent;
 }
 .monaco-mobile-ribbon-button.ribbon-collapse:hover { background: var(--ribbon-hover); color: var(--monaco-mobile-foreground); }
 
@@ -351,7 +368,7 @@
 .monaco-mobile-ribbon[data-auto-hidden="true"] {
   position: absolute;
   top: 0 !important;
-  right: 0 !important;
+  right: 7px !important;
   left: auto !important;
   width: 37px;
   height: 37px;
@@ -385,10 +402,26 @@
   width: 36px;
   min-width: 36px;
   min-height: 36px;
-  margin: 0 0 0 -1px;
+  margin: 0;
   padding: 6px;
   border: 0;
 }
+
+.monaco-mobile-ribbon-find .find-widget {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: 3px 30px 3px 4px;
+}
+.monaco-mobile-ribbon-find .find-widget > .find-part,
+.monaco-mobile-ribbon-find .find-widget > .replace-part {
+  flex: 1 1 260px;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0 3px !important;
+}
+.monaco-mobile-ribbon-find .find-widget.replaceToggled > .replace-part { display: flex; }
 
 .monaco-mobile-ribbon-find .monaco-editor .find-widget {
   top: var(--monaco-mobile-find-top, 96px) !important;
