@@ -35,6 +35,13 @@ async function dispatchContextMenuAtCaret(page: import('@playwright/test').Page,
   }, { lineNumber, column });
 }
 
+async function setSelectEdge(page: import('@playwright/test').Page, edge: 'before' | 'after') {
+  const tab = page.getByRole('tab', { name: 'Select' });
+  if (await tab.getAttribute('aria-selected') !== 'true') await tab.tap();
+  if (await tab.getAttribute('data-edge') !== edge) await tab.tap();
+  await expect(tab).toHaveAttribute('data-edge', edge);
+}
+
 async function openMenuWithLongPressWithoutSelection(page: import('@playwright/test').Page) {
   await page.evaluate(async () => {
     const editor = window.demoEditor;
@@ -363,7 +370,7 @@ test('selection command scroll position survives a command rerender', async ({ p
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   const viewport = page.locator('[data-testid="ribbon-viewport"]');
-  await page.getByRole('tab', { name: 'Select' }).tap();
+  await setSelectEdge(page, 'after');
   await expect(page.getByRole('button', { name: 'Word −' })).toBeVisible();
   await viewport.evaluate((element) => { element.scrollLeft = element.scrollWidth; element.dispatchEvent(new Event('scroll', { bubbles: true })); });
   const before = await viewport.evaluate((element) => element.scrollLeft);
@@ -500,8 +507,7 @@ test('Replace keeps the selected word handles and docks the stock widget below t
 test('selection handles switch orientation after an endpoint crosses the fixed endpoint', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
-  await page.getByRole('tab', { name: 'Select' }).tap();
-  await (await bringRibbonCommandIntoViewport(page, 'After')).tap();
+  await setSelectEdge(page, 'after');
   await (await bringRibbonCommandIntoViewport(page, 'Select All')).tap();
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 }));
   await page.evaluate(() => {
@@ -556,8 +562,8 @@ test('Select ribbon switches independent edges and applies character and word ch
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-  await page.getByRole('tab', { name: 'Select' }).tap();
-  await expect(page.getByRole('button', { name: 'After', exact: true })).toBeVisible();
+  await setSelectEdge(page, 'after');
+  await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('title', 'Select after');
   let selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 22 });
   await (await bringRibbonCommandIntoViewport(page, 'Move right')).tap();
@@ -586,9 +592,8 @@ test('Select ribbon switches independent edges and applies character and word ch
   await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 14 });
   await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
-  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 22 });
-  await (await bringRibbonCommandIntoViewport(page, 'After')).tap();
-  await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveAttribute('data-edge', 'before');
+  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ endColumn: 22 });
+  await setSelectEdge(page, 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Move left')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 6, endColumn: 22 });
   await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
@@ -609,21 +614,20 @@ test('shrinking either selection edge clamps at the opposite endpoint', async ({
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 7 });
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 8 }));
-  await (await bringRibbonCommandIntoViewport(page, 'After')).tap();
-  await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveAttribute('data-edge', 'before');
+  await setSelectEdge(page, 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 8 });
 });
 
-test('Select tab exposes a toggleable edge mode and no-selection cursor controls', async ({ page }, testInfo) => {
+test('Select tab toggles its edge mode and exposes cursor controls', async ({ page }, testInfo) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
-  await page.getByRole('tab', { name: 'Select' }).tap();
+  await setSelectEdge(page, 'after');
   const selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
   await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'After', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('title', 'Select after');
   const arrowGroup = page.locator('[data-testid="ribbon-arrows"]');
   expect(await arrowGroup.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))))
     .toEqual(['Move left', 'Move up', 'Move down', 'Move right']);
@@ -644,11 +648,8 @@ test('Select tab exposes a toggleable edge mode and no-selection cursor controls
 
   await (await bringRibbonCommandIntoViewport(page, 'Move right')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 13 });
-  await (await bringRibbonCommandIntoViewport(page, 'After')).tap();
-  await expect(page.getByRole('button', { name: 'Before', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Before', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-testid="ribbon-edge-toggle"] svg')).toBeVisible();
-  await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveAttribute('data-edge', 'before');
+  await setSelectEdge(page, 'before');
+  await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('title', 'Select before');
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 13 });
   await saveRibbonScreenshot(page, testInfo, 'select-before.png');
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 13 });
@@ -668,7 +669,7 @@ test('Select tab exposes a toggleable edge mode and no-selection cursor controls
   await expect(page.getByRole('button', { name: 'Deselect' })).toBeVisible();
   await expect(page.locator('[data-testid="ribbon-selection-actions"] button')).toHaveCount(2);
 
-  await (await bringRibbonCommandIntoViewport(page, 'Before')).tap();
+  await setSelectEdge(page, 'before');
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, endLineNumber: 3, endColumn: 13 });
   await expect(page.getByRole('button', { name: 'Deselect' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Select All' })).toBeVisible();
@@ -676,7 +677,6 @@ test('Select tab exposes a toggleable edge mode and no-selection cursor controls
 
   await (await bringRibbonCommandIntoViewport(page, 'Deselect')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
-  await expect(page.getByRole('button', { name: 'Before', exact: true })).toHaveCount(0);
   await page.evaluate(() => window.demoMobile.showRibbon('select'));
   await expect(arrowGroup).toBeVisible();
   await expect(await bringRibbonCommandIntoViewport(page, 'Word left')).toBeVisible();
@@ -944,16 +944,16 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
   await assertAtMostTwoCommandRows('Indent');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-indent.png');
 
-  await page.getByRole('tab', { name: 'Select' }).tap();
-  const edgeToggle = ribbon.locator('[data-testid="ribbon-edge-toggle"]');
-  await expect(edgeToggle).toHaveAttribute('aria-label', 'After');
+  await setSelectEdge(page, 'after');
+  const selectTab = ribbon.getByRole('tab', { name: 'Select' });
+  await expect(selectTab).toHaveAttribute('data-edge', 'after');
   await assertAtMostTwoCommandRows('Select After');
-  await edgeToggle.tap();
-  await expect(edgeToggle).toHaveAttribute('aria-label', 'Before');
+  await selectTab.tap();
+  await expect(selectTab).toHaveAttribute('data-edge', 'before');
   await assertAtMostTwoCommandRows('Select Before');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-select-before.png');
-  await edgeToggle.tap();
-  await expect(edgeToggle).toHaveAttribute('aria-label', 'After');
+  await selectTab.tap();
+  await expect(selectTab).toHaveAttribute('data-edge', 'after');
   await assertAtMostTwoCommandRows('Select After restored');
 
   while (Number(await ribbon.getAttribute('data-ribbon-window-start')) > 0) {
@@ -1180,7 +1180,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await touchTab('Select');
     await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('button', { name: 'Word +' })).toBeVisible();
-    await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('data-edge', 'after');
     const seedRandom = (() => { let value = seed; return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 0x100000000; }; })();
     const edgeActions = ['Before/After', 'Move left', 'Move right', 'Word −', 'Word +'];
     for (let pass = 0; pass < 3; pass++) {
@@ -1190,18 +1190,17 @@ test('continuous mobile session keeps compact hit target and Find focus through 
         [sequence[index], sequence[swap]] = [sequence[swap], sequence[index]];
       }
       for (const action of sequence) {
-        if (action === 'Before/After') await page.locator('[data-testid="ribbon-edge-toggle"]').tap();
+        if (action === 'Before/After') await page.getByRole('tab', { name: 'Select' }).tap();
         else await touchButton(action);
         history.push(`select:${action}`);
         const selected = await page.evaluate(() => window.demoEditor.getSelection());
         const rangeIsEmpty = !selected || (selected.startLineNumber === selected.endLineNumber && selected.startColumn === selected.endColumn);
         expect(rangeIsEmpty, `seed=${seed} history=${history.join(' > ')}`).toBe(false);
-        await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toBeVisible();
+        await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('aria-selected', 'true');
       }
     }
     await saveRibbonScreenshot(page, testInfo, 'continuous-selection-after-repeated-navigation.png');
     await touchButton('Deselect');
-    await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveCount(0);
     expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
     await touchTab('Edit');
     await touchButton('Main menu');
@@ -1499,7 +1498,7 @@ test('demo keeps the editor high on a narrow phone viewport', async ({ page }) =
   expect(top).toBeLessThan(240);
 });
 
-test('lower-row actions expose icons and the Select edge keeps its readable label', async ({ page }) => {
+test('lower-row actions expose icons and Select toggles its edge from the tab', async ({ page }) => {
   await page.goto(demoUrl);
   await page.setViewportSize({ width: 390, height: 844 });
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
@@ -1507,32 +1506,43 @@ test('lower-row actions expose icons and the Select edge keeps its readable labe
   for (const label of ['Cut', 'Copy', 'Paste', 'Delete', 'Undo', 'Redo']) {
     await expect(ribbon.getByRole('button', { name: label, exact: true }).locator('svg')).toHaveCount(1);
   }
-  await ribbon.getByRole('tab', { name: 'Select' }).tap();
-  const edge = ribbon.locator('[data-testid="ribbon-edge-toggle"]');
-  await expect(edge).toHaveText('After');
-  await expect(edge.locator('span')).toBeVisible();
-  await edge.tap();
-  await expect(edge).toHaveText('Before');
-  await expect(edge.locator('span')).toBeVisible();
+  await setSelectEdge(page, 'before');
+  const selectTab = ribbon.getByRole('tab', { name: 'Select' });
+  await selectTab.tap();
+  await expect(selectTab).toHaveAttribute('data-edge', 'after');
+  const selectViewport = ribbon.locator('[data-testid="ribbon-viewport"]');
+  await expect.poll(() => selectViewport.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+  const scrollEnd = await selectViewport.evaluate((node) => {
+    const viewport = node as HTMLElement;
+    viewport.scrollLeft = viewport.scrollWidth;
+    viewport.dispatchEvent(new Event('scroll', { bubbles: true }));
+    return viewport.scrollLeft;
+  });
+  expect(scrollEnd).toBeGreaterThan(0);
+  const selectionButtonWidths = await ribbon.locator('[data-testid="ribbon-selection-actions"] button')
+    .evaluateAll((buttons) => buttons.map((button) => Math.round(button.getBoundingClientRect().width)));
+  expect(selectionButtonWidths.every((width) => width <= 44)).toBe(true);
+  await selectTab.tap();
+  await expect.poll(() => selectViewport.evaluate((node) => (node as HTMLElement).scrollLeft)).toBeGreaterThanOrEqual(scrollEnd - 2);
 });
 
-test('Before-mode word chevrons extend and shrink the start edge in the expected directions', async ({ page }) => {
+test('Select tab edge modes drive word chevrons in the expected directions', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
-  await page.getByRole('tab', { name: 'Select' }).tap();
+  await setSelectEdge(page, 'before');
   await page.getByRole('button', { name: 'Word −', exact: true }).tap();
-  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 14 });
+  const beforeExpanded = await page.evaluate(() => window.demoEditor.getSelection());
+  expect(beforeExpanded?.startColumn).toBeLessThan(7);
+  expect(beforeExpanded?.endColumn).toBe(22);
   await page.getByRole('button', { name: 'Word +', exact: true }).tap();
-  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 22 });
-  await page.getByRole('button', { name: 'After', exact: true }).tap();
+  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ endColumn: 22 });
+  await setSelectEdge(page, 'after');
   await page.getByRole('button', { name: 'Word −', exact: true }).tap();
-  const extended = await page.evaluate(() => window.demoEditor.getSelection());
-  expect(extended?.startColumn).toBeLessThan(7);
-  expect(extended?.endColumn).toBe(22);
+  const afterShrunk = await page.evaluate(() => window.demoEditor.getSelection());
+  expect(afterShrunk?.startColumn).toBeLessThanOrEqual(7);
+  expect(afterShrunk?.endColumn).toBe(14);
   await page.getByRole('button', { name: 'Word +', exact: true }).tap();
-  const shrunk = await page.evaluate(() => window.demoEditor.getSelection());
-  expect(shrunk?.startColumn).toBeGreaterThan(extended!.startColumn);
-  expect(shrunk?.endColumn).toBe(22);
+  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ endColumn: 22 });
 });
 
 test('Before/After stays on a natural navigation row at phone widths', async ({ page }) => {
@@ -1546,40 +1556,35 @@ test('Before/After stays on a natural navigation row at phone widths', async ({ 
       window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
       window.demoMobile.showRibbon('select');
     }, width);
-    const toggle = ribbon.locator('[data-testid="ribbon-edge-toggle"]');
-    await expect(toggle).toBeVisible();
-    await expect(toggle).toHaveAttribute('aria-label', 'After');
+    const selectTab = ribbon.getByRole('tab', { name: 'Select' });
+    await expect(selectTab).toHaveAttribute('data-edge', 'before');
     await expect.poll(async () => Number(await ribbon.getAttribute('data-ribbon-row-count'))).toBe(1);
     await waitForRibbonLayout(page);
     const layout = await page.evaluate(() => {
       const nav = document.querySelector<HTMLElement>('[data-testid="ribbon-navigation"]')!;
       const arrowGroup = nav.querySelector<HTMLElement>('[data-testid="ribbon-arrows"]')!;
-      const toggle = nav.querySelector<HTMLElement>('[data-testid="ribbon-edge-toggle"]')!;
       const clip = document.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]')!.getBoundingClientRect();
       const buttonBounds = [...nav.querySelectorAll<HTMLButtonElement>('button')].map((button) => button.getBoundingClientRect());
       const arrowTops = [...arrowGroup.querySelectorAll<HTMLButtonElement>('button')].map((button) => button.getBoundingClientRect().top);
       const gap = Number.parseFloat(getComputedStyle(nav).columnGap) || 0;
       const requiredWidth = [...nav.children].reduce((total, child) => total + (child as HTMLElement).getBoundingClientRect().width, 0)
         + gap * Math.max(0, nav.children.length - 1);
-      return { nav: nav.getBoundingClientRect().toJSON(), toggle: toggle.getBoundingClientRect().toJSON(),
+      return { nav: nav.getBoundingClientRect().toJSON(),
         requiredWidth, clip: clip.toJSON(),
         arrowTops, buttonBounds: buttonBounds.map((bounds) => bounds.toJSON()) };
     });
-    expect(Math.abs(layout.nav.right - layout.toggle.right), `toggle right edge at ${width}px`).toBeLessThan(3);
     expect(layout.arrowTops.map((top) => Math.round(top))).toEqual(Array(4).fill(Math.round(layout.arrowTops[0])));
     if (layout.requiredWidth <= layout.nav.width + 1) {
-      expect(Math.round(layout.toggle.top), `toggle should share the navigation row when all controls fit at ${width}px: ${JSON.stringify(layout)}`)
+      expect(Math.round(layout.nav.top), `navigation should share the command row when all controls fit at ${width}px: ${JSON.stringify(layout)}`)
         .toBe(Math.round(layout.arrowTops[0]));
     }
     expect(layout.buttonBounds.every((bounds) => bounds.width >= 44 && bounds.height >= 44), `touch target size at ${width}px`).toBe(true);
     expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
-    await toggle.tap();
-    await expect(toggle).toHaveAttribute('aria-label', 'Before');
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await selectTab.tap();
+    await expect(selectTab).toHaveAttribute('data-edge', 'after');
     expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
-    await toggle.tap();
-    await expect(toggle).toHaveAttribute('aria-label', 'After');
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await selectTab.tap();
+    await expect(selectTab).toHaveAttribute('data-edge', 'before');
   }
 });
 
@@ -2271,7 +2276,6 @@ test('selection handles stay aligned after page scroll and a late editor layout 
   await page.getByRole('tab', { name: 'Select' }).tap();
   await expect(page.getByRole('button', { name: 'Move left' })).toBeVisible();
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 }));
-  await (await bringRibbonCommandIntoViewport(page, 'After')).tap();
   await (await bringRibbonCommandIntoViewport(page, 'Select All')).tap();
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 }));
   const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');

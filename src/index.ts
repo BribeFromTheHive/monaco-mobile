@@ -136,7 +136,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let drag: Drag | null = null;
     let menuAnchor: { x: number; y: number; position: MonacoMobilePosition } | null = null;
     let ribbonMode: MonacoMobileRibbonMode = 'edit';
-    let selectionEdge: 'before' | 'after' = 'after';
+    let selectionEdge: 'before' | 'after' = 'before';
     let moreExpanded = false;
     let focusGeneration = 0;
     let findFocusGeneration = 0;
@@ -527,8 +527,15 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         modeTabs.setAttribute('aria-label', 'Editing modes');
         for (const mode of ribbonModes) {
             const button = addButton(modeTabs, mode.label, () => {
+                if (mode.id === 'select' && ribbonMode === 'select') {
+                    selectionEdge = selectionEdge === 'before' ? 'after' : 'before';
+                    renderMenu();
+                    updateRibbonLayout();
+                    return;
+                }
                 if (ribbonMode === 'find' && mode.id !== 'find') closeFindWidget();
                 ribbonMode = mode.id;
+                if (mode.id === 'select') selectionEdge = 'before';
                 moreExpanded = false;
                 renderMenu();
                 updateRibbonLayout();
@@ -540,6 +547,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             button.setAttribute('aria-selected', String(ribbonMode === mode.id));
             button.tabIndex = ribbonMode === mode.id ? 0 : -1;
             button.classList.toggle('active', ribbonMode === mode.id);
+            if (mode.id === 'select') {
+                button.dataset.edge = selectionEdge;
+                button.title = `Select ${selectionEdge}`;
+            }
             if (ribbonMode === mode.id) button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
         if (ribbonMode === 'edit') {
@@ -682,19 +693,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             }
             navigation.appendChild(selectionShortcuts);
             if (currentRange) {
-                const edgeIcon = selectionEdge === 'before'
-                    ? '<path d="M6 4v16M9 8h9v8H9zM15 12H7m3-3-3 3 3 3"/>'
-                    : '<path d="M18 4v16M6 8h9v8H6zM9 12h9m-3-3 3 3-3 3"/>';
-                const toggle = addButton(navigation, selectionEdge === 'before' ? 'Before' : 'After', () => {
-                    selectionEdge = selectionEdge === 'before' ? 'after' : 'before';
-                    renderMenu();
-                    updateRibbonLayout();
-                }, edgeIcon, 'edge-toggle icon-only');
-                toggle.dataset.testid = 'ribbon-edge-toggle';
-                toggle.dataset.edge = selectionEdge;
-                toggle.setAttribute('aria-pressed', String(selectionEdge === 'before'));
-                toggle.title = selectionEdge === 'before' ? 'Selection edge: Before' : 'Selection edge: After';
-                toggle.querySelector('span')?.classList.add('ribbon-edge-toggle-label');
                 selectionActions = document.createElement('div');
                 selectionActions.className = 'monaco-mobile-ribbon-selection-actions';
                 selectionActions.dataset.testid = 'ribbon-selection-actions';
@@ -703,7 +701,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 const deselect = addButton(selectionActions, 'Deselect', () => moveSelectionEdge(selectionEdge, 'deselect'), '<path d="m6 6 12 12M18 6 6 18"/>', 'icon-only');
                 deselect.title = 'Deselect';
                 navigation.appendChild(selectionActions);
-                navigation.appendChild(toggle);
             }
             editRow.appendChild(navigation);
         } else if (ribbonMode === 'tools') {
@@ -1328,6 +1325,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         showRibbon: (mode: MonacoMobileRibbonMode = 'edit') => {
             blurGeneration++;
             if (mode === 'before' || mode === 'after') selectionEdge = mode;
+            else if (mode === 'select') selectionEdge = 'before';
             ribbonMode = mode === 'before' || mode === 'after' ? 'select' : mode;
             autoHidden = false;
             moreExpanded = false;

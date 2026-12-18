@@ -167,6 +167,13 @@
 }
 .monaco-mobile-ribbon-navigation { flex-wrap: nowrap; width: max-content; }
 .monaco-mobile-ribbon-selection-actions { flex: 0 0 auto; flex-wrap: nowrap; }
+.monaco-mobile-ribbon-navigation .monaco-mobile-ribbon-button.navigation-icon,
+.monaco-mobile-ribbon-navigation .monaco-mobile-ribbon-button.icon-only {
+  width: 40px;
+  min-width: 40px;
+  padding-right: 4px;
+  padding-left: 4px;
+}
 .monaco-mobile-ribbon-boundary-group {
   display: inline-flex;
   flex: 0 0 auto;
