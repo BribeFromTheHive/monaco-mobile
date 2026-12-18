@@ -711,7 +711,13 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             const selectionShortcuts = document.createElement('div');
             selectionShortcuts.className = 'monaco-mobile-ribbon-selection-actions';
             selectionShortcuts.dataset.testid = 'ribbon-selection-shortcuts';
-            const selectionShortcutActions = currentRange ? [] : ['word', 'line', 'all'] as MonacoMobileAction[];
+            // A line action remains useful for an existing single-line range; it
+            // replaces that range with the full line. Word selection is only
+            // offered when there is no selection, and line selection is omitted
+            // for multi-line ranges.
+            const selectionShortcutActions = currentRange
+                ? (editor.getSelection()!.startLineNumber === editor.getSelection()!.endLineNumber ? ['line'] : []) as MonacoMobileAction[]
+                : ['word', 'line', 'all'] as MonacoMobileAction[];
             for (const action of selectionShortcutActions) {
                 addButton(selectionShortcuts, actionLabels[action], () => { void runAction(action); }, actionIcons[action]);
             }

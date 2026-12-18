@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 ### Make the selection ribbon responsive and endpoint aware
 

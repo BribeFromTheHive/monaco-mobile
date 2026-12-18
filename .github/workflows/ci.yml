@@ -18,5 +18,5 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run build
       - run: npm run build:demo
-      - run: npm run test:e2e -- --retries=2
+      - run: npm run test:e2e -- --retries=0 --fail-on-flaky-tests
       - run: npm pack --dry-run
