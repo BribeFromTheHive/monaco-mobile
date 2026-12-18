@@ -510,7 +510,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 addButton(editRow, actionLabels[action], () => { void runAction(action); }, actionIcons[action]);
             }
             for (const action of ['undo', 'redo'] as const) {
-                if (isEditable()) addButton(editRow, action === 'undo' ? 'Undo' : 'Redo', () => editor.trigger('monaco-mobile-ribbon', action, {}));
+                if (isEditable()) addButton(editRow, action === 'undo' ? 'Undo' : 'Redo', () => editor.trigger('monaco-mobile-ribbon', action, {}),
+                    action === 'undo'
+                        ? '<path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 5 5"/>'
+                        : '<path d="m15 7 5 5-5 5M20 12H10a5 5 0 0 0-5 5"/>');
             }
             if (moreExpanded) {
                 for (const action of mobileActions.filter((item) => item === 'word' || item === 'line' || item === 'all')) {
@@ -550,7 +553,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 const endShift = selection.endLineNumber <= endLine ? unit.length : 0;
                 editor.setSelection(new MonacoSelection(selection.startLineNumber, selection.startColumn + startShift,
                     selection.endLineNumber, selection.endColumn + endShift));
-            });
+            }, '<path d="M4 5h16M4 12h10m0 0-3-3m3 3-3 3M4 19h16"/>');
             addButton(editRow, 'Untab / Outdent', () => {
                 if (!isEditable()) return;
                 const selection = editor.getSelection();
@@ -583,7 +586,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 const endRemoved = removedByLine.get(selection.endLineNumber) ?? 0;
                 editor.setSelection(new MonacoSelection(selection.startLineNumber, Math.max(1, selection.startColumn - startRemoved),
                     selection.endLineNumber, Math.max(1, selection.endColumn - endRemoved)));
-            });
+            }, '<path d="M4 5h16M4 12h10m0 0 3-3m-3 3 3 3M4 19h16"/>');
         } else if (ribbonMode === 'select') {
             const navigation = document.createElement('div');
             navigation.className = 'monaco-mobile-ribbon-navigation';
@@ -614,7 +617,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             wordGroup.className = 'monaco-mobile-ribbon-word-group';
             wordGroup.dataset.testid = 'ribbon-word-commands';
             for (const operation of currentRange
-                ? [{ label: 'Word −', op: 'shrinkWord', icon: '<path d="M15 5 8 12l7 7"/><path d="M20 5 13 12l7 7"/>' }, { label: 'Word +', op: 'growWord', icon: '<path d="m9 5 7 7-7 7"/><path d="m4 5 7 7-7 7"/>' }]
+                ? (selectionEdge === 'before'
+                    ? [{ label: 'Word −', op: 'growWord', icon: '<path d="M15 5 8 12l7 7"/><path d="M20 5 13 12l7 7"/>' }, { label: 'Word +', op: 'shrinkWord', icon: '<path d="m9 5 7 7-7 7"/><path d="m4 5 7 7-7 7"/>' }]
+                    : [{ label: 'Word −', op: 'shrinkWord', icon: '<path d="M15 5 8 12l7 7"/><path d="M20 5 13 12l7 7"/>' }, { label: 'Word +', op: 'growWord', icon: '<path d="m9 5 7 7-7 7"/><path d="m4 5 7 7-7 7"/>' }])
                 : [{ label: 'Word left', op: 'wordLeft', icon: '<path d="M15 5 8 12l7 7"/><path d="M20 5 13 12l7 7"/>' }, { label: 'Word right', op: 'wordRight', icon: '<path d="m9 5 7 7-7 7"/><path d="m4 5 7 7-7 7"/>' }]) {
                 const button = addButton(wordGroup, '', () => {
                     if (operation.op === 'wordLeft') moveSelectionEdge('before', 'word');
@@ -712,7 +717,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         viewport.appendChild(content);
         modeBar.appendChild(modeTabs);
         if (ribbonMode === 'find') {
-            if (isEditable()) addButton(editRow, 'Replace', () => startFindAction(true));
+            if (isEditable()) addButton(editRow, 'Replace', () => startFindAction(true), '<path d="M4 7h16M4 12h10m0 0 3-3m-3 3 3 3M4 17h16"/>');
             const closeFind = addButton(editRow, 'Close Find', () => {
                 editor.trigger('monaco-mobile-ribbon', 'closeFindWidget', {});
                 ribbonMode = 'edit';

@@ -496,11 +496,11 @@ test('Select ribbon switches independent edges and applies character and word ch
   await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveAttribute('data-edge', 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Move left')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 6, endColumn: 22 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   const beforeExpanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(beforeExpanded?.startColumn).toBeLessThan(6);
   expect(beforeExpanded?.endColumn).toBe(22);
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
   expect((await page.evaluate(() => window.demoEditor.getSelection()!.startColumn))).toBeGreaterThan(beforeExpanded!.startColumn);
   await (await bringRibbonCommandIntoViewport(page, 'Deselect')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
@@ -516,7 +516,7 @@ test('shrinking either selection edge clamps at the opposite endpoint', async ({
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 8 }));
   await (await bringRibbonCommandIntoViewport(page, 'After')).tap();
   await expect(page.locator('[data-testid="ribbon-edge-toggle"]')).toHaveAttribute('data-edge', 'before');
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 8 });
 });
@@ -561,12 +561,12 @@ test('Select tab exposes a toggleable edge mode and no-selection cursor controls
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 6, endLineNumber: 3, endColumn: 13 });
   await (await bringRibbonCommandIntoViewport(page, 'Move right')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 13 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   const expanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(expanded?.startColumn).toBeLessThan(7);
   expect(expanded?.endColumn).toBe(13);
   const expandedStart = expanded!.startColumn;
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: expect.any(Number), endLineNumber: 3, endColumn: 13 });
   expect((await page.evaluate(() => window.demoEditor.getSelection()!.startColumn))).toBeGreaterThan(expandedStart);
   await expect(page.getByRole('button', { name: 'Select All' })).toBeVisible();
@@ -1218,7 +1218,7 @@ test('ribbon header reserves the row for four tabs and one stable collapse contr
 
 test('edit commands use a horizontally scrollable command row without header pagination', async ({ page }) => {
   await page.goto(demoUrl);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('#editor')!.style.width = '100%';
     window.demoEditor.layout();
@@ -1269,6 +1269,42 @@ test('demo keeps the editor high on a narrow phone viewport', async ({ page }) =
   await page.setViewportSize({ width: 390, height: 844 });
   const top = await page.locator('#editor').evaluate((element) => element.getBoundingClientRect().top);
   expect(top).toBeLessThan(240);
+});
+
+test('lower-row actions expose icons and the Select edge keeps its readable label', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  for (const label of ['Cut', 'Copy', 'Paste', 'Delete', 'Undo', 'Redo']) {
+    await expect(ribbon.getByRole('button', { name: label, exact: true }).locator('svg')).toHaveCount(1);
+  }
+  await ribbon.getByRole('tab', { name: 'Select' }).tap();
+  const edge = ribbon.locator('[data-testid="ribbon-edge-toggle"]');
+  await expect(edge).toHaveText('After');
+  await expect(edge.locator('span')).toBeVisible();
+  await edge.tap();
+  await expect(edge).toHaveText('Before');
+  await expect(edge.locator('span')).toBeVisible();
+});
+
+test('Before-mode word chevrons extend and shrink the start edge in the expected directions', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
+  await page.getByRole('tab', { name: 'Select' }).tap();
+  await page.getByRole('button', { name: 'Word −', exact: true }).tap();
+  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 14 });
+  await page.getByRole('button', { name: 'Word +', exact: true }).tap();
+  expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 22 });
+  await page.getByRole('button', { name: 'After', exact: true }).tap();
+  await page.getByRole('button', { name: 'Word −', exact: true }).tap();
+  const extended = await page.evaluate(() => window.demoEditor.getSelection());
+  expect(extended?.startColumn).toBeLessThan(7);
+  expect(extended?.endColumn).toBe(22);
+  await page.getByRole('button', { name: 'Word +', exact: true }).tap();
+  const shrunk = await page.evaluate(() => window.demoEditor.getSelection());
+  expect(shrunk?.startColumn).toBeGreaterThan(extended!.startColumn);
+  expect(shrunk?.endColumn).toBe(22);
 });
 
 test('Before/After stays on a natural navigation row at phone widths', async ({ page }) => {
