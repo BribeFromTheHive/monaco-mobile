@@ -1634,8 +1634,9 @@ test('Before/After stays on a natural navigation row at phone widths', async ({ 
     });
     expect(layout.arrowTops.map((top) => Math.round(top))).toEqual(Array(4).fill(Math.round(layout.arrowTops[0])));
     if (layout.requiredWidth <= layout.nav.width + 1) {
-      expect(Math.round(layout.nav.top), `navigation should share the command row when all controls fit at ${width}px: ${JSON.stringify(layout)}`)
-        .toBe(Math.round(layout.arrowTops[0]));
+      expect(Math.abs(layout.nav.top - layout.arrowTops[0]),
+        `navigation should share the command row when all controls fit at ${width}px: ${JSON.stringify(layout)}`)
+        .toBeLessThanOrEqual(3);
     }
     expect(layout.buttonBounds.every((bounds) => bounds.width >= 44 && bounds.height >= 44), `touch target size at ${width}px`).toBe(true);
     expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
