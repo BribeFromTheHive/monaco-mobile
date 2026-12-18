@@ -85,7 +85,7 @@ const duplicateEditorActionIds = new Set([
     'editor.action.selectAll', 'editor.action.clipboardCopyAction', 'editor.action.clipboardCutAction',
     'editor.action.clipboardPasteAction', 'editor.action.deleteLeft',
 ]);
-const excludedEditorActionIds = new Set(['editor.action.resetSuggestSize']);
+const excludedEditorActionIds = new Set(['editor.action.resetSuggestSize', 'editor.action.sourceAction']);
 const inside = (position: MonacoMobilePosition, selection: Selection) => {
     const afterStart = position.lineNumber > selection.startLineNumber ||
         (position.lineNumber === selection.startLineNumber && position.column >= selection.startColumn);
@@ -526,7 +526,13 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         modeTabs.setAttribute('role', 'tablist');
         modeTabs.setAttribute('aria-label', 'Editing modes');
         for (const mode of ribbonModes) {
+            const selectEdgeIcon = mode.id === 'select' && ribbonMode === 'select'
+                ? (selectionEdge === 'before'
+                    ? '<path d="M6 4v16M9 8h9v8H9zM15 12H7m3-3-3 3 3 3"/>'
+                    : '<path d="M18 4v16M6 8h9v8H6zM9 12h9m-3-3 3 3-3 3"/>')
+                : undefined;
             const button = addButton(modeTabs, mode.label, () => {
+                showHandles(false);
                 if (mode.id === 'select' && ribbonMode === 'select') {
                     selectionEdge = selectionEdge === 'before' ? 'after' : 'before';
                     renderMenu();
@@ -543,13 +549,18 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                     preferredFindFocus = 'Replace';
                     startFindAction(true);
                 }
-            }, undefined, 'mode');
+            }, selectEdgeIcon, 'mode');
             button.setAttribute('aria-selected', String(ribbonMode === mode.id));
             button.tabIndex = ribbonMode === mode.id ? 0 : -1;
             button.classList.toggle('active', ribbonMode === mode.id);
             if (mode.id === 'select') {
                 button.dataset.edge = selectionEdge;
                 button.title = `Select ${selectionEdge}`;
+                button.classList.toggle('select-edge-active', ribbonMode === 'select');
+                if (selectionEdge === 'after' && selectEdgeIcon) {
+                    const icon = button.querySelector('svg');
+                    if (icon) button.appendChild(icon);
+                }
             }
             if (ribbonMode === mode.id) button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
@@ -1105,8 +1116,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         hideAutomatically();
     };
     const onSelection = () => {
-        if (editor.getSelection()?.isEmpty()) showHandles(false);
-        else updateHandles();
+        const selection = editor.getSelection();
+        if (!selection || selection.isEmpty() || !editor.hasTextFocus()) showHandles(false);
+        else showHandles(true);
         if (touchMenu.contains(document.activeElement)) autoHidden = false;
         renderMenu();
         updateRibbonLayout();
@@ -1149,7 +1161,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (menuInteraction || editor.hasTextFocus()) return;
         if (touchMenu.contains(document.activeElement)) return;
         if (node.querySelector<HTMLElement>('.find-widget:focus-within')) {
-            if (editor.getSelection() && !editor.getSelection()!.isEmpty()) showHandles(true);
+            showHandles(false);
             return;
         }
         if (autoHideEnabled) {
@@ -1169,6 +1181,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             const ribbonFocused = touchMenu.contains(active);
             const findFocused = Boolean(node.querySelector<HTMLElement>('.find-widget:focus-within'));
             if (editorFocused || ribbonFocused || findFocused) {
+                if (editorFocused && !findFocused) {
+                    const selection = editor.getSelection();
+                    if (selection && !selection.isEmpty()) showHandles(true);
+                }
                 if (autoHidden && !manuallyHidden && (editorFocused || ribbonFocused || findFocused)) {
                     autoHidden = false;
                     renderMenu();
@@ -1194,6 +1210,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const onDocumentFocusOut = () => checkRibbonFocus();
     const onUserInteraction = () => { userInteractionGeneration++; };
     const onRibbonPointerDown = () => {
+        // A ribbon interaction takes focus away from Monaco. Keep the model
+        // selection, but never leave its touch handles floating over Find or
+        // another ribbon control.
+        showHandles(false);
         if (!autoHidden) return;
         autoHidden = false;
         renderMenu();
@@ -1235,7 +1255,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     finally { internalPaddingChange = false; }
     const subscriptions = [
         editor.onDidChangeCursorSelection(onSelection), editor.onDidScrollChange(() => { updateHandles(); }),
-        editor.onDidFocusEditorText(() => { if (autoHidden) { autoHidden = false; renderMenu(); updateRibbonLayout(); } }),
+        editor.onDidFocusEditorText(() => {
+            const selection = editor.getSelection();
+            if (selection && !selection.isEmpty()) showHandles(true);
+            if (autoHidden) { autoHidden = false; renderMenu(); updateRibbonLayout(); }
+        }),
         editor.onDidLayoutChange(onEditorViewportChange),
         editor.onDidChangeModel(() => { showHandles(false); hideMenu(); }),
         editor.onDidChangeConfiguration((event) => {

@@ -360,10 +360,44 @@ test('Find opens replace mode, Tools owns icon-backed Monaco actions, and the me
   await page.getByRole('tab', { name: 'Tools' }).tap();
   await expect(page.getByRole('button', { name: 'Suggest', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Suggest', exact: true }).locator('svg')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /source/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"] .find-close')).toHaveCount(0);
+});
+
+test('selection handles follow editor focus while the selected range persists', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  const handles = page.locator('[data-testid^="touch-selection-handle-"]');
+  await expect(handles).toHaveCount(2);
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(handles).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
+  await page.evaluate(() => window.demoEditor.focus());
+  await expect.poll(() => page.evaluate(() => window.demoEditor.hasTextFocus())).toBe(true);
+  await expect(handles).toHaveCount(2);
+});
+
+test('Select gives a compact active before/after visual indicator', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  const select = page.getByRole('tab', { name: 'Select' });
+  await setSelectEdge(page, 'before');
+  await expect(select).toHaveAttribute('data-edge', 'before');
+  await expect(select.locator('svg')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Edit' }).tap();
+  await expect(select.locator('svg')).toHaveCount(0);
+  await select.tap();
+  await select.tap();
+  await expect(select).toHaveAttribute('data-edge', 'after');
+  await expect(select.locator('svg')).toHaveCount(1);
+  await expect(select).toHaveText('Select');
+  await select.tap();
+  await expect(select).toHaveAttribute('data-edge', 'before');
+  await expect(select.locator('svg')).toHaveCount(1);
 });
 
 test('selection command scroll position survives a command rerender', async ({ page }) => {
@@ -970,7 +1004,7 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
 });
 
 test('continuous mobile session keeps compact hit target and Find focus through repeated ribbon transitions', async ({ page }, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const seed = 0x5eed;
   const history: string[] = [];
   await page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
@@ -1070,6 +1104,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     const touchTab = async (label: string) => {
       history.push(`tab:${label}`);
       const tab = page.getByRole('tab', { name: label, exact: true });
+      await tab.evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
       const bounds = await tab.boundingBox();
       if (!bounds) throw new Error(`Missing visible bounds for tab ${label}`);
       const hit = await tab.evaluate((element) => {
@@ -1219,6 +1254,21 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await page.mouse.up();
     await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(activeBeforeScroll);
     await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+    history.push('tail:outside-tap-collapses-both-preference-states');
+    for (const enabled of [true, false]) {
+      await touchTab('Edit');
+      await touchButton('Main menu');
+      const autoHide = page.getByRole('button', { name: 'Auto-hide ribbon' });
+      const current = (await autoHide.getAttribute('aria-pressed')) === 'true';
+      if (current !== enabled) await autoHide.tap();
+      await touchButton('Close main menu');
+      if (await ribbon.getAttribute('data-auto-hidden') === 'true') await touchButton('Expand ribbon');
+      const outside = await page.locator('header h1').boundingBox();
+      if (!outside) throw new Error('Missing outside target for auto-hide tail check');
+      await page.touchscreen.tap(outside.x + outside.width / 2, outside.y + outside.height / 2);
+      await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+      await touchButton('Expand ribbon');
+    }
   } catch (error) {
     const tracePath = testInfo.outputPath(`continuous-session-seed-${seed}.zip`);
     await page.context().tracing.stop({ path: tracePath });

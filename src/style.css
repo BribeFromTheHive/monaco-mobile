@@ -136,11 +136,12 @@
 }
 .monaco-mobile-ribbon-button.ribbon-menu {
   order: 0;
-  flex: 0 0 36px;
-  width: 36px;
-  min-width: 36px;
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
   margin: 0;
-  padding: 7px;
+  padding: 5px;
 }
 .monaco-mobile-ribbon-tabs::-webkit-scrollbar { display: none; }
 .monaco-mobile-ribbon-viewport { position: relative; z-index: 3; width: 100%; min-width: 0; max-height: 45px; margin-top: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
