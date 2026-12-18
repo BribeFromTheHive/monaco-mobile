@@ -73,7 +73,7 @@ const editorActionIcons: Record<string, string> = {
     'editor.action.triggerSuggest': '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z"/>',
 };
 const editorActionLabels: Record<string, string> = {
-    'editor.action.rename': 'Rename',
+    'editor.action.rename': 'Rename Symbol',
     'editor.action.refactor': 'Refactor',
     'editor.action.quickFix': 'Quick Fix',
     'editor.action.formatDocument': 'Format Document',
@@ -469,7 +469,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             : Array.isArray(editorActionSource) ? editorActionSource : [];
         const availableEditorActions = editorActionSource === false ? [] : [
             ...(Array.isArray(editorActionSource) || typeof editorActionSource === 'function'
-                ? [] : editor.getSupportedActions().filter((action) => curatedEditorActionIds.has(action.id))),
+                ? [] : [
+                    ...editor.getSupportedActions().filter((action) => curatedEditorActionIds.has(action.id)),
+                    ...[...curatedEditorActionIds].map((id) => editor.getAction(id))
+                        .filter((action): action is monacoEditor.IEditorAction => Boolean(action)),
+                ]),
             ...requestedEditorActionIds.map((id) => editor.getAction(id)).filter((action): action is monacoEditor.IEditorAction => Boolean(action)),
         ];
         const seenEditorActionIds = new Set<string>();
