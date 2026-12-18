@@ -416,20 +416,50 @@
 }
 
 .monaco-mobile-ribbon-find .find-widget {
-  display: flex !important;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid !important;
+  grid-template-columns: 28px minmax(0, 1fr) 36px;
+  grid-template-areas: 'toggle find close' 'toggle replace replace';
+  align-items: center;
   box-sizing: border-box;
-  padding: 3px 30px 3px 4px;
+  column-gap: 4px;
+  row-gap: 3px;
+  padding: 3px 4px;
 }
-.monaco-mobile-ribbon-find .find-widget > .find-part,
-.monaco-mobile-ribbon-find .find-widget > .replace-part {
-  flex: 1 1 260px;
-  min-width: 0;
+.monaco-mobile-ribbon-find .find-widget > .button.toggle {
+  grid-area: toggle;
+  align-self: center;
+}
+.monaco-mobile-ribbon-find .find-widget .button {
   box-sizing: border-box;
-  margin: 0 3px !important;
+  min-width: 24px;
+  min-height: 24px;
+}
+.monaco-mobile-ribbon-find .find-widget > .find-part {
+  grid-area: find;
+  min-width: 0;
+  width: auto !important;
+  margin: 0 !important;
+}
+.monaco-mobile-ribbon-find .find-widget > .button.codicon-widget-close {
+  grid-area: close;
+  justify-self: end;
+  margin: 0 !important;
+}
+.monaco-mobile-ribbon-find .find-widget > .replace-part {
+  grid-area: replace;
+  min-width: 0;
+  width: auto !important;
+  box-sizing: border-box;
+  margin: 0 !important;
 }
 .monaco-mobile-ribbon-find .find-widget.replaceToggled > .replace-part { display: flex; }
+
+@media (min-width: 700px) {
+  .monaco-mobile-ribbon-find .find-widget.replaceToggled {
+    grid-template-columns: 28px minmax(0, 1fr) 36px minmax(0, 1fr);
+    grid-template-areas: 'toggle find close replace';
+  }
+}
 
 .monaco-mobile-ribbon-find .monaco-editor .find-widget {
   top: var(--monaco-mobile-find-top, 96px) !important;

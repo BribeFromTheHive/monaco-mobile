@@ -142,6 +142,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let findFocusGeneration = 0;
     let userInteractionGeneration = 0;
     let preferredFindFocus: 'Find' | 'Replace' | null = null;
+    let findFocusInteractionGeneration: number | null = null;
     let manuallyHidden = false;
     let autoHideEnabled = true;
     let autoHidden = true;
@@ -335,6 +336,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const closeFindWidget = () => {
         findFocusGeneration++;
         preferredFindFocus = null;
+        findFocusInteractionGeneration = null;
         findScrollTopBefore = null;
         node.querySelector<HTMLButtonElement>('.find-widget .codicon-widget-close')?.click();
         void editor.getAction('closeFindWidget')?.run();
@@ -502,6 +504,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             });
             autoHide.setAttribute('aria-pressed', String(autoHideEnabled));
             autoHide.addEventListener('blur', onDocumentFocusOut);
+            for (const entry of customEntries) {
+                addButton(overflow, entry.label, () => { void runMenuEntry(entry); }, entry.icon);
+            }
         }
         const modeBar = document.createElement('div');
         modeBar.className = 'monaco-mobile-ribbon-modes';
@@ -521,7 +526,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 updateRibbonLayout();
                 if (mode.id === 'find') {
                     preferredFindFocus = 'Find';
-                    startFindAction(true);
+                    startFindAction(false);
                 }
             }, undefined, 'mode');
             button.setAttribute('aria-selected', String(ribbonMode === mode.id));
@@ -694,7 +699,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             }
             editRow.appendChild(navigation);
         } else if (ribbonMode === 'tools') {
-            for (const entry of entries.filter((item) => !item.mobileAction && !['actions.find', 'editor.action.startFindReplaceAction'].includes(item.editorAction?.id ?? ''))) {
+            for (const entry of editorEntries) {
                 addButton(editRow, entry.label, () => { void runMenuEntry(entry); }, entry.icon);
             }
         }
@@ -747,12 +752,12 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         viewport.appendChild(content);
         viewport.scrollLeft = ribbonScrollLeft;
         modeBar.appendChild(modeTabs);
-        const more = addButton(modeBar, moreExpanded ? 'Less' : 'More', () => {
+        const more = addButton(modeBar, moreExpanded ? 'Less' : 'Main menu', () => {
             moreExpanded = !moreExpanded;
             renderMenu();
         }, '<path d="M4 6h16M4 12h16M4 18h16"/>', 'more icon-only ribbon-menu');
-        more.setAttribute('aria-label', moreExpanded ? 'Less actions' : 'More actions');
-        more.title = moreExpanded ? 'Less actions' : 'More actions';
+        more.setAttribute('aria-label', moreExpanded ? 'Close main menu' : 'Main menu');
+        more.title = moreExpanded ? 'Close main menu' : 'Main menu';
         if (ribbonMode === 'find') { /* The native find widget owns its own close and replace controls. */ }
         modeBar.appendChild(collapse);
         touchMenu.append(modeBar, viewport, overflow);
@@ -885,6 +890,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             }
             editor.focus();
             await entry.customAction.run(editor, selection);
+            if (disposed) return;
         } else if (entry.editorAction) {
             if (!entry.editorAction.isSupported()) {
                 renderMenu();
@@ -950,6 +956,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const onTouchEnd = (event: TouchEvent) => {
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest('.find-widget')) {
+            event.stopPropagation();
             if (gesture) window.clearTimeout(gesture.timer);
             gesture = null;
             const input = target instanceof HTMLTextAreaElement &&
@@ -1157,7 +1164,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const target = event.target;
         if (target instanceof HTMLTextAreaElement && target.closest('.find-widget')) {
             const label = target.getAttribute('aria-label');
-            if (label === 'Find' || label === 'Replace') preferredFindFocus = label;
+            if (label === 'Find' || label === 'Replace') {
+                preferredFindFocus = label;
+                findFocusInteractionGeneration = userInteractionGeneration;
+            }
         }
         checkRibbonFocus();
     };
@@ -1182,7 +1192,16 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             editor.layoutOverlayWidget(ribbonWidget);
             measureRibbonRows();
             updateFindWidgetDock();
-            requestAnimationFrame(() => { if (!disposed) updateHandles(); });
+            requestAnimationFrame(() => {
+                if (disposed) return;
+                updateHandles();
+                if (ribbonMode === 'find' && preferredFindFocus !== null &&
+                    findFocusInteractionGeneration === userInteractionGeneration &&
+                    !manuallyHidden && !autoHidden && !node.querySelector('.find-widget:focus-within')) {
+                    node.querySelector<HTMLTextAreaElement>(`.find-widget textarea.input[aria-label="${preferredFindFocus}"]`)
+                        ?.focus({ preventScroll: true });
+                }
+            });
         });
     };
     const handleLayoutMutationObserver = new MutationObserver(onViewportChange);

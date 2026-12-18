@@ -18,14 +18,28 @@ window.demoWrapSelectionRuns = 0;
 const mount = document.querySelector<HTMLElement>('#editor')!;
 let editor: monaco.editor.IStandaloneCodeEditor;
 let mobile: ReturnType<typeof attachMonacoMobile>;
+const disposedMenu = document.querySelector<HTMLElement>('#disposed-menu')!;
+const disposedMainMenu = document.querySelector<HTMLButtonElement>('#disposed-main-menu')!;
+const disposedActions = document.querySelector<HTMLElement>('#disposed-actions')!;
+const disposedRecreate = document.querySelector<HTMLButtonElement>('#disposed-recreate')!;
+
+function showDisposedMenu() {
+  disposedMenu.hidden = false;
+  disposedMainMenu.setAttribute('aria-expanded', 'false');
+  disposedActions.hidden = true;
+}
 
 function createEditor() {
+  disposedMenu.hidden = true;
   editor = monaco.editor.create(mount, { value: sample, language: 'typescript', theme: 'vs-dark', automaticLayout: true,
     minimap: { enabled: false }, quickSuggestions: { other: true, comments: false, strings: false }, suggestOnTriggerCharacters: true });
   mobile = attachMonacoMobile(editor, { clipboard: {
     async readText() { return window.demoClipboard; },
     async writeText(text) { window.demoClipboard = text; },
-  }, customActions: () => [{ id: 'demo-wrap-selection', label: 'Wrap selection',
+  }, customActions: () => [{ id: 'demo-dispose-editor', label: 'Dispose editor',
+    isEnabled: () => Boolean(mount.querySelector('.monaco-editor')),
+    run: (activeEditor) => activeEditor.dispose(),
+  }, { id: 'demo-wrap-selection', label: 'Wrap selection',
     isEnabled: () => window.demoWrapSelectionEnabled,
     run: (activeEditor, selection) => {
       window.demoWrapSelectionRuns++;
@@ -43,13 +57,14 @@ function createEditor() {
     mobile = attachMonacoMobile(editor, { clipboard: {}, editorActions: false });
     window.demoMobile = mobile;
   };
-  document.querySelector<HTMLButtonElement>('#dispose')!.disabled = false;
+  editor.onDidDispose(showDisposedMenu);
 }
-document.querySelector<HTMLButtonElement>('#dispose')!.addEventListener('click', () => {
-  mobile.dispose(); editor.dispose(); mount.replaceChildren();
-  document.querySelector<HTMLButtonElement>('#dispose')!.disabled = true;
+disposedMainMenu.addEventListener('click', () => {
+  const expanded = disposedMainMenu.getAttribute('aria-expanded') === 'true';
+  disposedMainMenu.setAttribute('aria-expanded', String(!expanded));
+  disposedActions.hidden = expanded;
 });
-document.querySelector<HTMLButtonElement>('#recreate')!.addEventListener('click', () => {
+disposedRecreate.addEventListener('click', () => {
   if (!mount.querySelector('.monaco-editor')) createEditor();
 });
 createEditor();

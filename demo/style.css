@@ -12,6 +12,9 @@ a { color: #9dc5ff; }
 .toolbar span { flex: 1; font-weight: 650; }
 button { min-height: 40px; padding: 6px 12px; border: 1px solid #52647a; border-radius: 8px; background: #263447; color: inherit; font: inherit; }
 button:disabled { opacity: .5; }
+#disposed-menu { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px 12px; }
+#disposed-menu[hidden], #disposed-actions[hidden] { display: none; }
+#disposed-actions { display: flex; gap: 8px; }
 #editor { height: min(58vh, 480px); min-height: 300px; }
 .hint { color: #bac6d8; font-size: .92rem; }
 @media (max-width: 700px) {

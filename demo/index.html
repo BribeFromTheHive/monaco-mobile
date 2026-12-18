@@ -17,8 +17,14 @@
         </nav>
       </header>
       <section class="editor-card" aria-label="Interactive demo">
-        <div class="toolbar"><span>TypeScript sample</span><button id="dispose" type="button">Dispose editor</button><button id="recreate" type="button">Recreate editor</button></div>
+        <div class="toolbar"><span>TypeScript sample</span></div>
         <div id="editor"></div>
+        <div id="disposed-menu" hidden>
+          <button id="disposed-main-menu" type="button" aria-expanded="false">☰ Main menu</button>
+          <div id="disposed-actions" hidden>
+            <button id="disposed-recreate" type="button">Recreate editor</button>
+          </div>
+        </div>
       </section>
       <p class="hint">On a touch device, long-press a word to open the editing ribbon at the top of the editor. On desktop, use browser device emulation or a viewport under 700px to try touch controls. Recreate the editor after disposing it.</p>
     </main>
