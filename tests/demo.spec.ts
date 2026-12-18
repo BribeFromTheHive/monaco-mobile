@@ -359,12 +359,27 @@ test('Find opens replace mode, Tools owns icon-backed Monaco actions, and the me
   await expect(page.getByRole('button', { name: 'Select all', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Tools' }).tap();
   await expect(page.getByRole('button', { name: 'Suggest', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Demo tool', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Suggest', exact: true }).locator('svg')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /source/i })).toHaveCount(0);
+  for (const label of ['Suggest', 'Rename', 'Refactor', 'Quick Fix', 'Format Document', 'Format Selection', 'Organize Imports']) {
+    const button = page.getByRole('button', { name: label, exact: true });
+    if (await button.count()) await expect(button).toHaveText(label);
+  }
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"] .find-close')).toHaveCount(0);
+});
+
+test('switching between Tools and Edit keeps an existing selection available', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('tab', { name: 'Tools' }).tap();
+  await page.getByRole('tab', { name: 'Edit' }).tap();
+  await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cut', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
 });
 
 test('selection handles follow editor focus while the selected range persists', async ({ page }) => {

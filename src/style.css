@@ -193,16 +193,16 @@
   left: 4px;
   right: 4px;
   z-index: 2147483647;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: nowrap;
   align-items: stretch;
   min-width: 0;
-  max-height: min(45vh, 280px);
+  max-height: 54px;
   box-sizing: border-box;
   padding: 4px;
   gap: 4px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   border: 1px solid var(--ribbon-border);
@@ -213,8 +213,9 @@
 }
 .monaco-mobile-ribbon-overflow .monaco-mobile-ribbon-button {
   justify-content: flex-start;
-  min-width: 0;
-  width: 100%;
+  flex: 0 0 auto;
+  min-width: max-content;
+  width: auto;
   text-align: left;
 }
 .monaco-mobile-ribbon-overflow .monaco-mobile-ribbon-button .monaco-mobile-ribbon-icon { flex: 0 0 19px; }
@@ -490,6 +491,15 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     clip-path: inset(50%);
+  }
+  .monaco-mobile-ribbon-commands[aria-label="tools"] > .monaco-mobile-ribbon-button.command > span {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: nowrap;
+    clip-path: none;
   }
 }
 .monaco-mobile-ribbon-compact .monaco-editor .find-widget {

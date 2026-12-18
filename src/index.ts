@@ -11,11 +11,13 @@ import 'monaco-editor/esm/vs/editor/contrib/rename/browser/rename';
 
 export type MonacoMobileAction = 'word' | 'line' | 'all' | 'copy' | 'cut' | 'paste' | 'delete';
 export type MonacoMobileRibbonMode = 'edit' | 'find' | 'indent' | 'select' | 'tools' | 'before' | 'after';
+export type MonacoMobileActionPlacement = 'edit' | 'find' | 'indent' | 'select' | 'tools' | 'main-menu';
 export type MonacoMobilePosition = { lineNumber: number; column: number };
 export type MonacoMobileCustomAction = {
     id: string;
     label: string;
     icon?: string;
+    placement?: MonacoMobileActionPlacement;
     isEnabled?: (editor: monacoEditor.IStandaloneCodeEditor, selection: Selection | null) => boolean;
     run: (editor: monacoEditor.IStandaloneCodeEditor, selection: Selection | null) => void | Promise<void>;
 };
@@ -69,6 +71,15 @@ const editorActionIcons: Record<string, string> = {
     'editor.action.formatSelection': '<path d="M4 5h16M4 12h11M4 19h16"/>',
     'editor.action.organizeImports': '<path d="M5 5h14M5 12h14M5 19h9M16 17l2 2 3-4"/>',
     'editor.action.triggerSuggest': '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z"/>',
+};
+const editorActionLabels: Record<string, string> = {
+    'editor.action.rename': 'Rename',
+    'editor.action.refactor': 'Refactor',
+    'editor.action.quickFix': 'Quick Fix',
+    'editor.action.formatDocument': 'Format Document',
+    'editor.action.formatSelection': 'Format Selection',
+    'editor.action.organizeImports': 'Organize Imports',
+    'editor.action.triggerSuggest': 'Suggest',
 };
 const fallbackEditorActionIcon = '<path d="M4 5h16M4 12h16M4 19h16"/>';
 const ribbonModes: { id: MonacoMobileRibbonMode; label: string }[] = [
@@ -450,6 +461,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const customActions = typeof customSource === 'function' ? customSource() : customSource ?? [];
         const customEntries: MenuEntry[] = customActions.filter((action) => !action.isEnabled || action.isEnabled(editor, selection))
             .map((action) => ({ id: `host:${action.id}`, label: action.label, customAction: action, icon: action.icon }));
+        const menuCustomEntries = customEntries.filter((entry) => !entry.customAction?.placement || entry.customAction.placement === 'main-menu');
         const mobileLabels = new Set(mobileActions.map((action) => actionLabels[action].toLocaleLowerCase()));
         const editorActionSource = options.editorActions;
         const requestedEditorActionIds = typeof editorActionSource === 'function' ? editorActionSource()
@@ -468,9 +480,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                     !['actions.find', 'editor.action.startFindReplaceAction'].includes(action.id) && Boolean(action.label?.trim()) &&
                     !mobileLabels.has(action.label.trim().toLocaleLowerCase()) && action.isSupported();
             })
-            .map((action) => ({ id: `monaco:${action.id}`, label: action.id === 'editor.action.triggerSuggest' ? 'Suggest' : action.label,
+            .map((action) => ({ id: `monaco:${action.id}`, label: editorActionLabels[action.id] ?? action.label,
                 editorAction: action, icon: editorActionIcons[action.id] ?? fallbackEditorActionIcon }));
-        const entries: MenuEntry[] = [...mobileEntries, ...customEntries, ...editorEntries];
         const editRow = document.createElement('div');
         editRow.className = 'monaco-mobile-ribbon-commands';
         editRow.setAttribute('role', 'toolbar');
@@ -512,7 +523,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             });
             autoHide.setAttribute('aria-pressed', String(autoHideEnabled));
             autoHide.addEventListener('blur', onDocumentFocusOut);
-            for (const entry of customEntries) {
+            for (const entry of menuCustomEntries) {
                 addButton(overflow, entry.label, () => { void runMenuEntry(entry); }, entry.icon);
             }
         }
@@ -699,10 +710,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             const selectionShortcuts = document.createElement('div');
             selectionShortcuts.className = 'monaco-mobile-ribbon-selection-actions';
             selectionShortcuts.dataset.testid = 'ribbon-selection-shortcuts';
-            for (const action of (currentRange ? ['word', 'line'] : ['word', 'line', 'all']) as MonacoMobileAction[]) {
+            const selectionShortcutActions = currentRange ? [] : ['word', 'line', 'all'] as MonacoMobileAction[];
+            for (const action of selectionShortcutActions) {
                 addButton(selectionShortcuts, actionLabels[action], () => { void runAction(action); }, actionIcons[action]);
             }
-            navigation.appendChild(selectionShortcuts);
+            if (selectionShortcutActions.length) navigation.appendChild(selectionShortcuts);
             if (currentRange) {
                 selectionActions = document.createElement('div');
                 selectionActions.className = 'monaco-mobile-ribbon-selection-actions';
@@ -718,6 +730,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             for (const entry of editorEntries) {
                 addButton(editRow, entry.label, () => { void runMenuEntry(entry); }, entry.icon);
             }
+        }
+        for (const entry of customEntries.filter((candidate) => candidate.customAction?.placement === ribbonMode)) {
+            addButton(editRow, entry.label, () => { void runMenuEntry(entry); }, entry.icon);
         }
         const viewport = document.createElement('div');
         viewport.className = 'monaco-mobile-ribbon-viewport';

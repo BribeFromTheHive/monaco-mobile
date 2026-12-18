@@ -53,7 +53,8 @@ function createEditor() {
       if (selection && model) activeEditor.executeEdits('demo-wrap-selection', [{
         range: selection, text: `(${model.getValueInRange(selection)})`,
       }]);
-    } }],
+    } }, { id: 'demo-tools-action', label: 'Demo tool', placement: 'tools',
+    run: () => { /* Demonstrates a host-owned button placed in Tools. */ } }],
   editorActions: true });
   window.demoEditor = editor;
   window.demoMonaco = monaco;
