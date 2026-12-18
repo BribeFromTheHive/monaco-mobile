@@ -1262,6 +1262,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
     history.push('tail:outside-tap-collapses-both-preference-states');
     for (const enabled of [true, false]) {
+      if (await ribbon.getAttribute('data-auto-hidden') === 'true') await touchButton('Expand ribbon');
       await touchTab('Edit');
       await touchButton('Main menu');
       const autoHide = page.getByRole('button', { name: 'Auto-hide ribbon' });
