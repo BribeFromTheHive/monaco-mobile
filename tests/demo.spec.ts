@@ -341,7 +341,7 @@ test('collapsed ribbon does not reserve editor space, keeps one stable expand ta
 
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.locator('#editor .find-widget')).toBeVisible();
-  await page.getByRole('tab', { name: 'Indent' }).tap();
+  await page.getByRole('tab', { name: 'Blocks' }).tap();
   await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
   await expect(ribbon).not.toHaveClass(/monaco-mobile-ribbon-find/);
   await expect(editor).toBeVisible();
@@ -578,7 +578,7 @@ test('ribbon mode switches preserve selection and scroll state', async ({ page }
     scrollTop: window.demoEditor.getScrollTop(),
     position: window.demoEditor.getPosition(),
   }));
-  for (const mode of ['Find', 'Indent', 'Select', 'Edit']) {
+  for (const mode of ['Find', 'Blocks', 'Select', 'Edit']) {
     await page.getByRole('tab', { name: mode }).tap();
     await expect(page.getByRole('tab', { name: mode })).toHaveAttribute('aria-selected', 'true');
     const after = await page.evaluate(() => ({
@@ -978,10 +978,10 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-replace.png');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('tab', { name: 'Indent' }).tap();
-  await expect(page.getByRole('button', { name: 'Tab / Indent' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Untab / Outdent' })).toBeVisible();
-  await assertAtMostTwoCommandRows('Indent');
+  await page.getByRole('tab', { name: 'Blocks' }).tap();
+  await expect(page.getByRole('button', { name: 'Indent', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Outdent', exact: true })).toBeVisible();
+  await assertAtMostTwoCommandRows('Blocks');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-indent.png');
 
   await setSelectEdge(page, 'after');
@@ -1377,6 +1377,78 @@ test('Find/Replace has no extra vertical box below its controls', async ({ page 
   expect(geometry.editorGap).toBeLessThanOrEqual(12);
 });
 
+test('collapsing from Find removes Monaco Find spacing and preserves both fields across repeat cycles', async ({ page }) => {
+  await page.goto(demoUrl);
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  const widget = page.locator('#editor .find-widget');
+  const lineTop = () => page.evaluate(() => {
+    const editor = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
+    const line = editor.querySelector<HTMLElement>('.view-lines .view-line')!;
+    return line.getBoundingClientRect().top - editor.getBoundingClientRect().top;
+  });
+  await page.evaluate(() => window.demoEditor.setScrollTop(0));
+  await waitForRibbonLayout(page);
+  const baseline = await lineTop();
+  await dispatchContextMenuAtCaret(page);
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeVisible();
+  await widget.locator('textarea.input[aria-label="Find"]').fill('greet');
+  await widget.locator('textarea.input[aria-label="Replace"]').fill('Hello');
+
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
+    await expect(ribbon).toHaveAttribute('data-manually-hidden', 'true');
+    await expect.poll(lineTop).toBeCloseTo(baseline, 1);
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getRawOptions().padding?.top ?? 0)).toBe(0);
+    await expect.poll(() => widget.evaluate((element) => getComputedStyle(element).visibility)).toBe('hidden');
+    await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
+    await expect(ribbon).toHaveAttribute('data-manually-hidden', 'false');
+    await expect(widget.locator('textarea.input[aria-label="Find"]')).toHaveValue('greet');
+    await expect(widget.locator('textarea.input[aria-label="Replace"]')).toHaveValue('Hello');
+  }
+});
+
+test('Find/Replace opens side by side in landscape and returns to stacked fields in portrait', async ({ page }) => {
+  await page.goto(demoUrl);
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  const widget = page.locator('#editor .find-widget');
+  const layout = () => page.evaluate(() => {
+    const find = document.querySelector<HTMLElement>('#editor .find-widget > .find-part')!.getBoundingClientRect();
+    const replace = document.querySelector<HTMLElement>('#editor .find-widget > .replace-part')!.getBoundingClientRect();
+    return { find: { x: find.x, y: find.y, right: find.right, bottom: find.bottom },
+      replace: { x: replace.x, y: replace.y, right: replace.right, bottom: replace.bottom } };
+  });
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.evaluate(() => window.demoEditor.layout());
+  await dispatchContextMenuAtCaret(page);
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  await expect(widget.locator('textarea.input[aria-label="Find"]')).toBeVisible();
+  await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeVisible();
+  await expect.poll(async () => {
+    const bounds = await layout();
+    return Math.abs(bounds.find.y - bounds.replace.y);
+  }).toBeLessThan(3);
+  let bounds = await layout();
+  expect(bounds.find.right).toBeLessThanOrEqual(bounds.replace.x + 2);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.demoEditor.layout());
+  await expect.poll(async () => {
+    const current = await layout();
+    return current.replace.y - current.find.y;
+  }).toBeGreaterThan(20);
+  bounds = await layout();
+  expect(bounds.find.x).toBeCloseTo(bounds.replace.x, 0);
+
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.evaluate(() => window.demoEditor.layout());
+  await expect.poll(async () => {
+    const current = await layout();
+    return Math.abs(current.find.y - current.replace.y);
+  }).toBeLessThan(3);
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+});
+
 test('Main menu disposes once and keeps recreation reachable after disposal', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
@@ -1521,7 +1593,7 @@ test('edit commands use a horizontally scrollable command row without header pag
   }));
   expect(['auto', 'scroll']).toContain(metrics.overflowX);
   expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
-  expect(metrics.labels).toEqual(expect.arrayContaining(['Edit', 'Find', 'Indent', 'Select', 'Tools']));
+  expect(metrics.labels).toEqual(expect.arrayContaining(['Edit', 'Find', 'Blocks', 'Select', 'Tools']));
 });
 
 test('selection gestures preserve the Select tab for repeated word changes and line selection', async ({ page }) => {
@@ -1881,20 +1953,20 @@ test('showRibbon supports explicit cursor-only movement in Select mode', async (
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
 });
 
-test('Indent uses Monaco Tab and Untab actions on a multiline selection', async ({ page }) => {
+test('Blocks keeps Indent and Outdent behavior on a multiline selection', async ({ page }) => {
   await page.goto(demoUrl);
   const originalLines = await page.evaluate(() => [window.demoEditor.getModel()!.getLineContent(3), window.demoEditor.getModel()!.getLineContent(4)]);
   const indentText = await page.evaluate(() => window.demoEditor.getModel()!.getOptions().insertSpaces
     ? ' '.repeat(window.demoEditor.getModel()!.getOptions().indentSize) : '\t');
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 1, endLineNumber: 4, endColumn: 3 }));
   await page.evaluate(() => window.demoMobile.showRibbon('edit'));
-  await page.getByRole('tab', { name: 'Indent' }).tap();
-  await expect(page.getByRole('tab', { name: 'Indent' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'Tab / Indent' })).toBeVisible();
-  await page.getByRole('button', { name: 'Tab / Indent' }).tap();
+  await page.getByRole('tab', { name: 'Blocks' }).tap();
+  await expect(page.getByRole('tab', { name: 'Blocks' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Indent', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Indent', exact: true }).tap();
   await expect.poll(() => page.evaluate(({ indent, originalLine4 }) => window.demoEditor.getModel()!.getLineContent(3) === indent + 'const greet: Greeting = (name) => {'
     && window.demoEditor.getModel()!.getLineContent(4) === indent + originalLine4, { indent: indentText, originalLine4: originalLines[1] })).toBe(true);
-  await page.getByRole('button', { name: 'Untab / Outdent' }).tap();
+  await page.getByRole('button', { name: 'Outdent', exact: true }).tap();
   await expect.poll(() => page.evaluate(() => [window.demoEditor.getModel()!.getLineContent(3), window.demoEditor.getModel()!.getLineContent(4)]))
     .toEqual(originalLines);
 
@@ -1903,18 +1975,101 @@ test('Indent uses Monaco Tab and Untab actions on a multiline selection', async 
     model.updateOptions({ insertSpaces: false, tabSize: 4, indentSize: 4 });
     window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 1, endLineNumber: 4, endColumn: 1 });
   });
-  await page.getByRole('button', { name: 'Tab / Indent' }).tap();
+  await page.getByRole('button', { name: 'Indent', exact: true }).tap();
   await expect.poll(() => page.evaluate(() => [
     window.demoEditor.getModel()!.getLineContent(3), window.demoEditor.getModel()!.getLineContent(4),
   ])).toEqual(['\tconst greet: Greeting = (name) => {', originalLines[1]]);
-  await page.getByRole('button', { name: 'Untab / Outdent' }).tap();
+  await page.getByRole('button', { name: 'Outdent', exact: true }).tap();
   await expect.poll(() => page.evaluate(() => [window.demoEditor.getModel()!.getLineContent(3), window.demoEditor.getModel()!.getLineContent(4)]))
     .toEqual(originalLines);
 
   await page.evaluate(() => window.demoEditor.setPosition({ lineNumber: 3, column: 7 }));
-  await page.getByRole('button', { name: 'Tab / Indent' }).tap();
+  await page.getByRole('button', { name: 'Indent', exact: true }).tap();
   await expect.poll(() => page.evaluate(() => window.demoEditor.getModel()!.getLineContent(3)))
     .toBe('const \tgreet: Greeting = (name) => {');
+});
+
+test('Blocks inserts one pair at the caret and wraps exact single-line and multiline selections', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuAtCaret(page);
+  await page.getByRole('tab', { name: 'Blocks' }).tap();
+
+  for (const pair of ['[]', '{}', '()']) {
+    await page.evaluate(() => {
+      const editor = window.demoEditor;
+      editor.getModel()!.setValue('abc');
+      editor.setPosition({ lineNumber: 1, column: 2 });
+    });
+    await (await bringRibbonCommandIntoViewport(page, pair)).tap();
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toBe(`a${pair}bc`);
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getPosition()?.column)).toBe(3);
+    await page.locator('#editor textarea.inputarea').pressSequentially('x');
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toBe(`a${pair[0]}x${pair[1]}bc`);
+    await page.evaluate(() => window.demoEditor.trigger('playwright', 'undo', {}));
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toBe(`a${pair}bc`);
+    await page.evaluate(() => window.demoEditor.trigger('playwright', 'undo', {}));
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toBe('abc');
+  }
+
+  for (const { pair, text } of [
+    { pair: '[]', text: 'SELECT' },
+    { pair: '()', text: 'CHOSEN\nnext line' },
+  ]) {
+    const value = `before ${text} after`;
+    await page.evaluate(({ source, needle }) => {
+      const model = window.demoEditor.getModel()!;
+      model.setValue(source);
+      const startOffset = source.indexOf(needle);
+      const start = model.getPositionAt(startOffset);
+      const end = model.getPositionAt(startOffset + needle.length);
+      window.demoEditor.setSelection({ startLineNumber: start.lineNumber, startColumn: start.column,
+        endLineNumber: end.lineNumber, endColumn: end.column });
+    }, { source: value, needle: text });
+    await (await bringRibbonCommandIntoViewport(page, pair)).tap();
+    const selected = text;
+    const expected = value.replace(selected, `${pair[0]}${selected}${pair[1]}`);
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toBe(expected);
+    await expect.poll(() => page.evaluate(() => {
+      const editor = window.demoEditor;
+      const selection = editor.getSelection();
+      return selection ? editor.getModel()!.getValueInRange(selection) : '';
+    })).toBe(selected);
+  }
+});
+
+test('Blocks formats selected lines with model indentation and wraps partial lines inline', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const model = editor.getModel()!;
+    model.setValue('if (ready)\ndoWork();\n  finish();');
+    model.updateOptions({ insertSpaces: true, tabSize: 2, indentSize: 2 });
+    editor.setSelection({ startLineNumber: 2, startColumn: 1, endLineNumber: 3, endColumn: model.getLineMaxColumn(3) });
+    window.demoMobile.showRibbon('indent');
+  });
+  await page.getByRole('tab', { name: 'Blocks' }).tap();
+  await (await bringRibbonCommandIntoViewport(page, '{}')).tap();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getValue()))
+    .toBe('if (ready) {\n  doWork();\n    finish();\n}');
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const model = editor.getModel()!;
+    model.setValue('if (ready)\ndoWork();\n  finish();');
+    model.updateOptions({ insertSpaces: false, tabSize: 4, indentSize: 4 });
+    editor.setSelection({ startLineNumber: 2, startColumn: 1, endLineNumber: 3, endColumn: model.getLineMaxColumn(3) });
+  });
+  await (await bringRibbonCommandIntoViewport(page, '{}')).tap();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getValue()))
+    .toBe('if (ready) {\n\tdoWork();\n\t  finish();\n}');
+
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const model = editor.getModel()!;
+    model.setValue('before call() after');
+    editor.setSelection({ startLineNumber: 1, startColumn: 8, endLineNumber: 1, endColumn: 14 });
+  });
+  await (await bringRibbonCommandIntoViewport(page, '{}')).tap();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toBe('before {call()} after');
 });
 
 test('Find keyboard shortcut and ribbon controls share Monaco search, Replace All, and undo', async ({ page }) => {

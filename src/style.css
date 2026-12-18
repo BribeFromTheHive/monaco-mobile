@@ -466,10 +466,16 @@
 }
 .monaco-mobile-ribbon-find .find-widget.replaceToggled > .replace-part { display: flex; }
 
-@media (min-width: 700px) {
+@media (min-width: 700px), (orientation: landscape) and (min-width: 500px) {
   .monaco-mobile-ribbon-find .find-widget.replaceToggled {
     grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: 'toggle find replace';
+  }
+}
+@media (orientation: portrait) and (max-width: 900px) {
+  .monaco-mobile-ribbon-find .find-widget.replaceToggled {
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-areas: 'toggle find' 'toggle replace';
   }
 }
 
@@ -509,7 +515,10 @@
 
 .touch-selection-handle::after { top: 12px; left: 21px; width: 2px; height: calc(var(--selection-line-height, 18px) + 8px); }
 .touch-selection-handle-start::before { top: 0; left: 17px; }
-.touch-selection-handle-start::after { top: 12px; height: calc(var(--selection-line-height, 18px) + 8px); }
-.touch-selection-handle-end::before { top: 18px; left: 17px; }
-.touch-selection-handle-end::after { top: 0; height: 20px; }
+.touch-selection-handle-start::after { top: 12px; height: calc(var(--selection-line-height, 18px) + 4px); }
+.touch-selection-handle-end::before { top: 8px; left: 17px; }
+.touch-selection-handle-end::after {
+  top: calc(5px - var(--selection-line-height, 18px));
+  height: calc(var(--selection-line-height, 18px) + 3px);
+}
 .touch-selection-handle-end { transform: translateY(0); }
