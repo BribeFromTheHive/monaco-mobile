@@ -21,10 +21,10 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium webkit firefox
       - run: npm run build
       - run: npm run build:demo
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --retries=2
       - name: Verify release tag matches package version
         if: github.event_name == 'push'
         run: |

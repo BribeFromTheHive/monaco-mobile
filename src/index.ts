@@ -352,7 +352,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         touchMenu.dataset.compact = String(hidden);
         ribbonHost.classList.toggle('monaco-mobile-ribbon-compact', hidden);
         const ribbonInset = getRibbonInset();
-        const contentClearance = 0;
+        // Monaco's first visible line has its own line-height inset. Without
+        // compensating for it, the overlay Find/Replace widget leaves a
+        // conspicuous blank line beneath it on mobile browsers.
+        const contentClearance = ribbonMode === 'find' && measuredFindHeight > 0 ? -54 : 0;
         internalPaddingChange = true;
         try {
             originalUpdateOptions({ padding: {

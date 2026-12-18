@@ -5,6 +5,7 @@ export default defineConfig({
   projects: [
     { name: 'iPhone 13 (WebKit)', use: { ...devices['iPhone 13'], baseURL: publishedDemoUrl ?? 'http://127.0.0.1:4179' } },
     { name: 'Pixel 7 (Chromium)', use: { ...devices['Pixel 7'], baseURL: publishedDemoUrl ?? 'http://127.0.0.1:4179' } },
+    { name: 'iPhone-sized Firefox', use: { ...devices['iPhone 13'], browserName: 'firefox', baseURL: publishedDemoUrl ?? 'http://127.0.0.1:4179' } },
   ],
   ...(publishedDemoUrl ? {} : { webServer: { command: 'npx vite --config demo/vite.config.ts --host 127.0.0.1 --port 4179', url: 'http://127.0.0.1:4179', reuseExistingServer: !process.env.CI, timeout: 60_000 } }),
 });

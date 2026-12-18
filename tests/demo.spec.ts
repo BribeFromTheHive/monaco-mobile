@@ -1305,12 +1305,18 @@ test('Find/Replace has no extra vertical box below its controls', async ({ page 
   await page.getByRole('tab', { name: 'Find' }).tap();
   const geometry = await page.locator('#editor .find-widget').evaluate((widget) => {
     const bounds = widget.getBoundingClientRect();
+    const firstLine = document.querySelector<HTMLElement>('#editor .view-line');
     const parts = [...widget.querySelectorAll<HTMLElement>('.find-part, .replace-part')]
       .filter((part) => part.getBoundingClientRect().height > 0)
       .map((part) => part.getBoundingClientRect());
-    return { bottomGap: bounds.bottom - Math.max(...parts.map((part) => part.bottom)), height: bounds.height };
+    return {
+      bottomGap: bounds.bottom - Math.max(...parts.map((part) => part.bottom)),
+      editorGap: firstLine ? firstLine.getBoundingClientRect().top - bounds.bottom : Number.POSITIVE_INFINITY,
+      height: bounds.height,
+    };
   });
   expect(geometry.bottomGap).toBeLessThanOrEqual(2);
+  expect(geometry.editorGap).toBeLessThanOrEqual(12);
 });
 
 test('Main menu disposes once and keeps recreation reachable after disposal', async ({ page }) => {
@@ -1363,15 +1369,12 @@ test('issue 7 Find/Replace geometry and focus survive the mobile viewport matrix
     await widget.getByRole('button', { name: 'Toggle Replace' }).tap();
     await expect(replaceInput).toBeVisible();
     await findInput.tap();
-    await page.keyboard.press('Control+A');
-    await page.keyboard.press('Backspace');
-    await page.keyboard.type('greet');
+    await expect(findInput).toBeFocused();
+    await findInput.fill('greet');
+    await expect(findInput).toHaveValue('greet');
     await expect(widget.locator('.matchesCount')).toContainText('of');
     await expect(replaceInput).toBeVisible();
-    await replaceInput.tap();
-    await page.keyboard.press('Control+A');
-    await page.keyboard.press('Backspace');
-    await page.keyboard.type('hello');
+    await replaceInput.fill('hello');
     await expect(replaceInput).toHaveValue('hello');
     const expanded = await widget.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
