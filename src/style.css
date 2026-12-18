@@ -423,6 +423,8 @@
   box-sizing: border-box;
   column-gap: 3px;
   row-gap: 0;
+  height: auto !important;
+  min-height: 0 !important;
   padding: 0 4px;
 }
 .monaco-mobile-ribbon-find .find-widget > .button.toggle {
@@ -442,6 +444,7 @@
   min-width: 0;
   width: auto !important;
   margin: 0 !important;
+  min-height: 25px;
 }
 .monaco-mobile-ribbon-find .find-widget > .button.codicon-widget-close { display: none !important; }
 .monaco-mobile-ribbon-find .find-widget > .replace-part {
@@ -450,6 +453,7 @@
   width: auto !important;
   box-sizing: border-box;
   margin: 0 !important;
+  min-height: 25px;
 }
 .monaco-mobile-ribbon-find .find-widget.replaceToggled > .replace-part { display: flex; }
 

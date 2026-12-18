@@ -36,7 +36,13 @@ function createEditor() {
   mobile = attachMonacoMobile(editor, { clipboard: {
     async readText() { return window.demoClipboard; },
     async writeText(text) { window.demoClipboard = text; },
-  }, customActions: () => [{ id: 'demo-dispose-editor', label: 'Dispose editor',
+  }, customActions: () => [{ id: 'demo-rebuild-editor', label: 'Rebuild editor',
+    run: () => {
+      mobile.dispose();
+      editor.dispose();
+      createEditor();
+    },
+  }, { id: 'demo-dispose-editor', label: 'Dispose editor',
     isEnabled: () => Boolean(mount.querySelector('.monaco-editor')),
     run: (activeEditor) => activeEditor.dispose(),
   }, { id: 'demo-wrap-selection', label: 'Wrap selection',

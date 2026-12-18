@@ -174,6 +174,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let menuTimer = 0;
     let blurGeneration = 0;
     let frame = 0;
+    let ribbonTabsScrollLeft = 0;
     const getRibbonInset = () => manuallyHidden || autoHidden ? 0 : measuredRibbonInset;
 
     const hideMenu = () => {
@@ -422,6 +423,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const renderMenu = () => {
         const previousViewport = touchMenu.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]');
         if (previousViewport) ribbonScrollLeft = previousViewport.scrollLeft;
+        const previousTabs = touchMenu.querySelector<HTMLElement>('.monaco-mobile-ribbon-tabs');
+        if (previousTabs) ribbonTabsScrollLeft = previousTabs.scrollLeft;
         const activeControl = touchMenu.contains(document.activeElement) && document.activeElement instanceof HTMLElement
             ? { label: document.activeElement.getAttribute('aria-label'), role: document.activeElement.getAttribute('role'),
                 testid: (document.activeElement as HTMLElement).dataset.testid,
@@ -754,6 +757,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         viewport.appendChild(content);
         viewport.scrollLeft = ribbonScrollLeft;
         modeBar.appendChild(modeTabs);
+        modeTabs.addEventListener('scroll', () => { ribbonTabsScrollLeft = modeTabs.scrollLeft; }, { passive: true });
         const more = addButton(modeBar, moreExpanded ? 'Less' : 'Main menu', () => {
             moreExpanded = !moreExpanded;
             renderMenu();
@@ -763,6 +767,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (ribbonMode === 'find') { /* The native find widget owns its own close and replace controls. */ }
         modeBar.appendChild(collapse);
         touchMenu.append(modeBar, viewport, overflow);
+        modeTabs.scrollLeft = ribbonTabsScrollLeft;
         if (manuallyHidden || autoHidden) viewport.style.height = '0px';
         touchMenu.classList.toggle('find-mode', ribbonMode === 'find');
         touchMenu.classList.toggle('monaco-mobile-dark', node.classList.contains('vs-dark'));

@@ -1247,11 +1247,12 @@ test('Main menu exposes ribbon settings and demo actions without duplicating edi
   }; });
   await saveRibbonScreenshot(page, testInfo, 'more-open-two-total-rows.png');
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
-  expect(metrics.count).toBe(2);
+  expect(metrics.count).toBe(3);
   expect(metrics.clientHeight).toBeGreaterThan(40);
   expect(metrics.clientHeight).toBeLessThanOrEqual(100);
-  expect(metrics.visibleRows, JSON.stringify(metrics)).toBe(1);
+  expect(metrics.visibleRows, JSON.stringify(metrics)).toBeLessThanOrEqual(2);
   await expect(overflow.getByRole('button', { name: 'Auto-hide ribbon' })).toBeVisible();
+  await expect(overflow.getByRole('button', { name: 'Rebuild editor' })).toBeVisible();
   await expect(overflow.getByRole('button', { name: 'Dispose editor' })).toBeVisible();
   for (const button of await overflow.getByRole('button').all()) {
     await expect(button).toBeVisible();
@@ -1276,6 +1277,40 @@ test('Main menu exposes ribbon settings and demo actions without duplicating edi
   const reopened = await getRibbonLayoutMetrics(page);
   expect(reopened.viewportHeight).toBeLessThanOrEqual(49);
   await saveRibbonScreenshot(page, testInfo, 'more-closed-ribbon-expanded.png');
+});
+
+test('tab scrolling stays on Tools when the ribbon rerenders', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => { document.querySelector<HTMLElement>('#editor')!.style.width = '100%'; window.demoEditor.layout(); });
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  const state = await page.locator('.monaco-mobile-ribbon-tabs').evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+    element.dispatchEvent(new Event('scroll', { bubbles: true }));
+    return { scrollLeft: element.scrollLeft, max: element.scrollWidth - element.clientWidth };
+  });
+  expect(state.max).toBeGreaterThan(0);
+  await page.locator('.monaco-mobile-ribbon-tabs [role="tab"][aria-label="Tools"]').evaluate((button) =>
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await expect(page.getByRole('tab', { name: 'Tools' })).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => page.locator('.monaco-mobile-ribbon-tabs').evaluate((element) => element.scrollLeft))
+    .toBeGreaterThanOrEqual(state.scrollLeft - 1);
+});
+
+test('Find/Replace has no extra vertical box below its controls', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => { document.querySelector<HTMLElement>('#editor')!.style.width = '100%'; window.demoEditor.layout(); });
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  const geometry = await page.locator('#editor .find-widget').evaluate((widget) => {
+    const bounds = widget.getBoundingClientRect();
+    const parts = [...widget.querySelectorAll<HTMLElement>('.find-part, .replace-part')]
+      .filter((part) => part.getBoundingClientRect().height > 0)
+      .map((part) => part.getBoundingClientRect());
+    return { bottomGap: bounds.bottom - Math.max(...parts.map((part) => part.bottom)), height: bounds.height };
+  });
+  expect(geometry.bottomGap).toBeLessThanOrEqual(2);
 });
 
 test('Main menu disposes once and keeps recreation reachable after disposal', async ({ page }) => {
