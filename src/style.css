@@ -258,11 +258,11 @@
 }
 .monaco-mobile-ribbon-button.more.ribbon-menu { order: 0; }
 .monaco-mobile-ribbon-button.more.ribbon-menu {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
-  padding: 7px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 5px;
 }
 .monaco-mobile-ribbon-button.icon-only span {
   position: absolute;
@@ -492,7 +492,7 @@
     white-space: nowrap;
     clip-path: inset(50%);
   }
-  .monaco-mobile-ribbon-commands[aria-label="tools"] > .monaco-mobile-ribbon-button.command > span {
+  .monaco-mobile-ribbon-commands[aria-label="tools commands"] > .monaco-mobile-ribbon-button.command > span {
     position: static;
     width: auto;
     height: auto;

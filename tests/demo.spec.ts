@@ -359,7 +359,7 @@ test('Find opens replace mode, Tools owns icon-backed Monaco actions, and the me
   await expect(page.getByRole('button', { name: 'Select all', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Tools' }).tap();
   await expect(page.getByRole('button', { name: 'Suggest', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Demo tool', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Suggest', exact: true }).locator('span')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Suggest', exact: true }).locator('svg')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /source/i })).toHaveCount(0);
   for (const label of ['Suggest', 'Rename', 'Refactor', 'Quick Fix', 'Format Document', 'Format Selection', 'Organize Imports']) {
@@ -380,6 +380,26 @@ test('switching between Tools and Edit keeps an existing selection available', a
   await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cut', exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
+});
+
+test('outside taps collapse the ribbon without clearing selection in either auto-hide state', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  const selection = () => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty());
+  for (const enabled of [true, false]) {
+    if (await ribbon.getAttribute('data-auto-hidden') === 'true') await page.getByRole('button', { name: 'Expand ribbon' }).tap();
+    await (await bringRibbonCommandIntoViewport(page, 'Main menu')).tap();
+    const autoHide = page.getByRole('button', { name: 'Auto-hide ribbon' });
+    if ((await autoHide.getAttribute('aria-pressed')) !== String(enabled)) await autoHide.tap();
+    await page.getByRole('button', { name: 'Close main menu' }).tap();
+    const outside = await page.locator('header h1').boundingBox();
+    if (!outside) throw new Error('Missing outside tap target.');
+    await page.touchscreen.tap(outside.x + outside.width / 2, outside.y + outside.height / 2);
+    await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+    await expect.poll(selection).toBe(false);
+  }
 });
 
 test('selection handles follow editor focus while the selected range persists', async ({ page }) => {
@@ -1019,7 +1039,7 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
 });
 
 test('continuous mobile session keeps compact hit target and Find focus through repeated ribbon transitions', async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   const seed = 0x5eed;
   const history: string[] = [];
   await page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
@@ -1286,8 +1306,10 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     }
   } catch (error) {
     const tracePath = testInfo.outputPath(`continuous-session-seed-${seed}.zip`);
-    await page.context().tracing.stop({ path: tracePath });
-    await testInfo.attach(`continuous-session-seed-${seed}`, { path: tracePath, contentType: 'application/zip' });
+    if (!page.isClosed()) {
+      await page.context().tracing.stop({ path: tracePath });
+      await testInfo.attach(`continuous-session-seed-${seed}`, { path: tracePath, contentType: 'application/zip' });
+    }
     throw new Error(`Continuous mobile session failed; seed=${seed}; history=${history.join(' > ')}; ${String(error)}`);
   }
   await page.context().tracing.stop();

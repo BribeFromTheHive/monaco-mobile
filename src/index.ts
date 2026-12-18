@@ -157,6 +157,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let manuallyHidden = false;
     let autoHideEnabled = true;
     let autoHidden = true;
+    let outsideDismissed = false;
     let ribbonWindowStart = 0;
     let ribbonRowCount = 0;
     let ribbonScrollLeft = 0;
@@ -965,6 +966,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const touch = event.touches[0];
         const target = event.target instanceof Element ? event.target : null;
         if (!touch || !target || target.closest('.minimap, .scrollbar, .margin, .suggest-widget, .find-widget, .monaco-editor-hover, .monaco-editor-overlaymessage, .monaco-mobile-ribbon, .touch-selection-handle')) return;
+        outsideDismissed = false;
         const position = getPosition(touch.clientX, touch.clientY);
         hideMenu();
         const current: Gesture = { x: touch.clientX, y: touch.clientY, position, moved: false, longPressed: false, timer: 0 };
@@ -1047,6 +1049,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (event.pointerType !== 'touch') return;
         const target = event.target instanceof Element ? event.target : null;
         if (!target || target.closest('.monaco-mobile-ribbon, .touch-selection-handle, .find-widget, .suggest-widget, .monaco-editor-hover, .monaco-editor-overlaymessage')) return;
+        outsideDismissed = false;
         const selection = editor.getSelection();
         const position = getPosition(event.clientX, event.clientY);
         if (!position || !selection || selection.isEmpty() || inside(position, selection)) return;
@@ -1111,13 +1114,14 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         event.stopPropagation();
     };
     for (const edge of ['start', 'end'] as const) handles[edge].addEventListener('pointerdown', (event) => startHandleDrag(edge, event));
-    const hideAutomatically = () => {
+    const hideAutomatically = (dismissedByOutsideTap = false) => {
         // Auto-hide must preserve the page already on screen. Without this,
         // a delayed first row measurement can initialize paging after the
         // ribbon is reopened and move it to a different pair of rows.
         touchMenu.dataset.ribbonInitialized = 'true';
         moreExpanded = false;
         autoHidden = true;
+        outsideDismissed = dismissedByOutsideTap;
         renderMenu();
         updateRibbonLayout();
     };
@@ -1128,7 +1132,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (manuallyHidden || target?.closest('#editor')) return;
         // An outside tap always dismisses the expanded ribbon. The auto-hide
         // preference only controls focus changes that happen without a tap.
-        hideAutomatically();
+        hideAutomatically(true);
     };
     const onSelection = () => {
         const selection = editor.getSelection();
@@ -1200,6 +1204,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                     const selection = editor.getSelection();
                     if (selection && !selection.isEmpty()) showHandles(true);
                 }
+                if (autoHidden && outsideDismissed && editorFocused && !ribbonFocused && !findFocused) return;
                 if (autoHidden && !manuallyHidden && (editorFocused || ribbonFocused || findFocused)) {
                     autoHidden = false;
                     renderMenu();
@@ -1229,6 +1234,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         // selection, but never leave its touch handles floating over Find or
         // another ribbon control.
         showHandles(false);
+        outsideDismissed = false;
         if (!autoHidden) return;
         autoHidden = false;
         renderMenu();
