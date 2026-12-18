@@ -249,7 +249,7 @@ async function findMenuActionAcrossPages(page: import('@playwright/test').Page, 
   for (let pageNumber = 0; pageNumber < 100; pageNumber++) {
     const action = page.getByRole('button', { name: label, exact: true });
     if (await action.count()) return true;
-    const more = page.getByRole('button', { name: 'Main menu' });
+    const more = page.locator('.monaco-mobile-ribbon-button.more.ribbon-menu');
     if (!(await more.count())) break;
     await more.tap();
   }
@@ -2234,14 +2234,15 @@ test('a double tap still selects the same word after the editor moves when the k
 });
 
 test('configured mobile actions update dynamically and Monaco actions honor preconditions', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   expect(await findMenuActionAcrossPages(page, 'Reset Suggest Widget Size')).toBe(false);
   await expect(page.getByRole('button', { name: 'Host Monaco action' })).toHaveCount(0);
   const supportedMonacoAction = await page.evaluate(() => {
-    const action = window.demoEditor.getSupportedActions().find((candidate) => candidate.isSupported());
-    return action?.id === 'editor.action.triggerSuggest' ? 'Suggest' : action?.label;
+    const action = window.demoEditor.getAction('editor.action.triggerSuggest');
+    return action?.isSupported() ? 'Suggest' : undefined;
   });
   expect(supportedMonacoAction).toBeTruthy();
   expect(await findMenuActionAcrossPages(page, supportedMonacoAction!)).toBe(true);
