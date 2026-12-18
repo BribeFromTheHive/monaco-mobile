@@ -651,7 +651,8 @@ test('shrinking either selection edge clamps at the opposite endpoint', async ({
   await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 7 });
-  await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 8 }));
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 8);
   await setSelectEdge(page, 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
