@@ -520,7 +520,7 @@ test('clipboard action icons use one monochrome vector style on mobile', async (
   }
 });
 
-test('Replace keeps the selected word handles and docks the stock widget below the ribbon', async ({ page }) => {
+test('Find docks below the ribbon without clearing a selected range', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
@@ -538,39 +538,8 @@ test('Replace keeps the selected word handles and docks the stock widget below t
       editorClass: document.querySelector<HTMLElement>('#editor .monaco-editor')!.className };
   });
   expect(docked.top, JSON.stringify(docked)).toBeGreaterThanOrEqual(docked.bottom - 2);
-  await expect(page.locator('[data-testid="touch-selection-handle-start"]')).toBeVisible();
-  await expect(page.locator('[data-testid="touch-selection-handle-end"]')).toBeVisible();
-  const alignment = await page.evaluate(() => {
-    const selection = window.demoEditor.getSelection()!;
-    const start = window.demoEditor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn })!;
-    const end = window.demoEditor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn })!;
-    const editorBounds = document.querySelector<HTMLElement>('#editor .monaco-editor')!.getBoundingClientRect();
-    return { startX: editorBounds.left + start.left, endX: editorBounds.left + end.left,
-      startY: editorBounds.top + start.top + 5, endY: editorBounds.top + end.top + end.height + 17 };
-  });
-  const [startHandle, endHandle] = await Promise.all([
-    page.locator('[data-testid="touch-selection-handle-start"]').boundingBox(),
-    page.locator('[data-testid="touch-selection-handle-end"]').boundingBox(),
-  ]);
-  expect(startHandle).not.toBeNull();
-  expect(endHandle).not.toBeNull();
-  expect(Math.abs(startHandle!.x + startHandle!.width / 2 - alignment.startX)).toBeLessThan(8);
-  expect(Math.abs(endHandle!.x + endHandle!.width / 2 - alignment.endX)).toBeLessThan(8);
-  expect(Math.abs(startHandle!.y + startHandle!.height / 2 - alignment.startY)).toBeLessThan(8);
-  expect(Math.abs(endHandle!.y + endHandle!.height / 2 - alignment.endY)).toBeLessThan(8);
-  const circles = await page.evaluate(() => {
-    const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]')!;
-    const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]')!;
-    const selection = window.demoEditor.getSelection()!;
-    const start = window.demoEditor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn })!;
-    const end = window.demoEditor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn })!;
-    const bounds = document.querySelector<HTMLElement>('#editor .monaco-editor')!.getBoundingClientRect();
-    const startCircle = startHandle.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(startHandle, '::before').top) + 7;
-    const endCircle = endHandle.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(endHandle, '::before').top) + 7;
-    return { startCircle, startTextTop: bounds.top + start.top, endCircle, endTextBottom: bounds.top + end.top + end.height };
-  });
-  expect(circles.startCircle).toBeLessThan(circles.startTextTop);
-  expect(circles.endCircle).toBeGreaterThan(circles.endTextBottom);
+  await expect(page.locator('[data-testid^="touch-selection-handle-"]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
 });
 
 test('selection handles switch orientation after an endpoint crosses the fixed endpoint', async ({ page }) => {
