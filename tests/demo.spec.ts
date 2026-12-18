@@ -647,7 +647,7 @@ test('Select ribbon switches independent edges and applies character and word ch
 test('shrinking either selection edge clamps at the opposite endpoint', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 8);
-  await page.getByRole('tab', { name: 'Select' }).tap();
+  await setSelectEdge(page, 'after');
   await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 7 });
