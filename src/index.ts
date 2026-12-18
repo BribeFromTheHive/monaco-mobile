@@ -1208,7 +1208,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                     const selection = editor.getSelection();
                     if (selection && !selection.isEmpty()) showHandles(true);
                 }
-                if (autoHidden && outsideDismissed && editorFocused && !ribbonFocused && !findFocused) return;
+                // Focus restoration caused by rebuilding the ribbon after an
+                // outside tap must not reopen it; a new pointer interaction
+                // clears outsideDismissed in onRibbonPointerDown.
+                if (autoHidden && outsideDismissed) return;
                 if (autoHidden && !manuallyHidden && (editorFocused || ribbonFocused || findFocused)) {
                     autoHidden = false;
                     renderMenu();
