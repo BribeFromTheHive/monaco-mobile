@@ -417,17 +417,20 @@
 
 .monaco-mobile-ribbon-find .find-widget {
   display: grid !important;
-  grid-template-columns: 28px minmax(0, 1fr) 36px;
-  grid-template-areas: 'toggle find close' 'toggle replace replace';
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-areas: 'toggle find' 'toggle replace';
   align-items: center;
   box-sizing: border-box;
-  column-gap: 4px;
-  row-gap: 3px;
-  padding: 3px 4px;
+  column-gap: 3px;
+  row-gap: 0;
+  padding: 0 4px;
 }
 .monaco-mobile-ribbon-find .find-widget > .button.toggle {
   grid-area: toggle;
   align-self: center;
+}
+.monaco-mobile-ribbon-find .find-widget:not(.replaceToggled) {
+  grid-template-areas: 'toggle find';
 }
 .monaco-mobile-ribbon-find .find-widget .button {
   box-sizing: border-box;
@@ -440,11 +443,7 @@
   width: auto !important;
   margin: 0 !important;
 }
-.monaco-mobile-ribbon-find .find-widget > .button.codicon-widget-close {
-  grid-area: close;
-  justify-self: end;
-  margin: 0 !important;
-}
+.monaco-mobile-ribbon-find .find-widget > .button.codicon-widget-close { display: none !important; }
 .monaco-mobile-ribbon-find .find-widget > .replace-part {
   grid-area: replace;
   min-width: 0;
@@ -456,8 +455,8 @@
 
 @media (min-width: 700px) {
   .monaco-mobile-ribbon-find .find-widget.replaceToggled {
-    grid-template-columns: 28px minmax(0, 1fr) 36px minmax(0, 1fr);
-    grid-template-areas: 'toggle find close replace';
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'toggle find replace';
   }
 }
 

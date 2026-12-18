@@ -695,15 +695,15 @@ test('ribbon auto-hide keeps focused controls visible and manual collapse revers
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
-  await expect(page.locator('#editor .find-widget .button.codicon-widget-close')).toBeVisible();
+  await expect(page.locator('#editor .find-widget .button.codicon-widget-close')).toBeHidden();
   const findInput = page.locator('#editor .find-widget textarea.input').first();
-  await expect(findInput).toBeFocused();
+  const replaceInput = page.locator('#editor .find-widget textarea.input[aria-label="Replace"]');
+  await expect(replaceInput).toBeVisible();
+  await expect(replaceInput).toBeFocused();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
-  await expect(page.locator('#editor .find-widget textarea.input[aria-label="Replace"]')).toBeHidden();
-  await page.locator('#editor .find-widget .button[aria-label="Toggle Replace"]').tap();
-  await expect(page.locator('#editor .find-widget textarea.input[aria-label="Replace"]')).toBeVisible();
+  await expect(findInput).toBeVisible();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
-  await page.locator('#editor .find-widget .button.codicon-widget-close').tap();
+  await page.keyboard.press('Escape');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
   await page.evaluate(() => window.demoEditor.focus());
@@ -821,7 +821,7 @@ test('latest mobile regression checklist: outside taps, touch scroll, compact an
   expect(findLayout.viewportHeight).toBeLessThanOrEqual(45);
   expect(findLayout.padding).toBeLessThan(findLayout.widgetHeight + findLayout.ribbon.height + 28);
   await saveRibbonScreenshot(page, testInfo, 'find-widget-docked.png');
-  await page.locator('#editor .find-widget .button.codicon-widget-close').tap();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
   const restoredPadding = await page.evaluate(() => ({
     padding: window.demoEditor.getRawOptions().padding!.top,
@@ -933,11 +933,10 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
   await expect(page.locator('#editor .find-widget')).toBeVisible();
   await assertAtMostTwoCommandRows('Find');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-find.png');
-  await page.locator('#editor .find-widget .button[aria-label="Toggle Replace"]').tap();
   await expect(page.locator('#editor .find-widget textarea.input[aria-label="Replace"]')).toBeVisible();
   await assertAtMostTwoCommandRows('Replace');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-replace.png');
-  await page.locator('#editor .find-widget .button.codicon-widget-close').tap();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('tab', { name: 'Indent' }).tap();
   await expect(page.getByRole('button', { name: 'Tab / Indent' })).toBeVisible();
@@ -1117,7 +1116,6 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await page.waitForTimeout(100);
     await snapshotFocus('Find');
 
-    await page.locator('#editor .find-widget .button[aria-label="Toggle Replace"]').tap();
     const replaceInput = page.locator('#editor .find-widget textarea.input[aria-label="Replace"]').first();
     await tapInput('Replace');
     await page.keyboard.press('Control+A');
@@ -1153,7 +1151,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await expect(replaceInput).toBeFocused();
 
     history.push('close:find-from-replace');
-    await page.locator('#editor .find-widget .button.codicon-widget-close').tap();
+    await page.keyboard.press('Escape');
     await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
     await touchTab('Edit');
     await touchButton('Main menu');
@@ -1315,7 +1313,9 @@ test('issue 7 Find/Replace geometry and focus survive the mobile viewport matrix
     const widget = page.locator('#editor .find-widget');
     const findInput = widget.locator('textarea.input[aria-label="Find"]');
     const replaceInput = widget.locator('textarea.input[aria-label="Replace"]');
-    await expect(findInput).toBeFocused();
+    await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeFocused();
+    await expect(replaceInput).toBeVisible();
+    await widget.getByRole('button', { name: 'Toggle Replace' }).tap();
     await expect(replaceInput).toBeHidden();
     const findOnly = await widget.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
@@ -1325,7 +1325,13 @@ test('issue 7 Find/Replace geometry and focus survive the mobile viewport matrix
     expect(findOnly.find.top - findOnly.bounds.top).toBeLessThanOrEqual(8);
     expect(findOnly.bounds.bottom - findOnly.find.bottom).toBeLessThanOrEqual(8);
 
-    await page.locator('#editor .find-widget .button[aria-label="Toggle Replace"]').tap();
+    await widget.getByRole('button', { name: 'Toggle Replace' }).tap();
+    await expect(replaceInput).toBeVisible();
+    await findInput.tap();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('greet');
+    await expect(widget.locator('.matchesCount')).toContainText('of');
     await expect(replaceInput).toBeVisible();
     await replaceInput.tap();
     await page.keyboard.press('Control+A');
@@ -1337,7 +1343,9 @@ test('issue 7 Find/Replace geometry and focus survive the mobile viewport matrix
       const parts = [...element.querySelectorAll<HTMLElement>('.find-part, .replace-part')]
         .filter((part) => part.getBoundingClientRect().height > 0)
         .map((part) => part.getBoundingClientRect().toJSON());
-      const buttons = [...element.querySelectorAll<HTMLElement>('.button')].map((button) => button.getBoundingClientRect().toJSON());
+      const buttons = [...element.querySelectorAll<HTMLElement>('.button')]
+        .map((button) => button.getBoundingClientRect().toJSON())
+        .filter((button) => button.width > 0 && button.height > 0);
       return { bounds: bounds.toJSON(), parts, buttons };
     });
     expect(expanded.parts.length).toBe(2);
@@ -1353,14 +1361,13 @@ test('issue 7 Find/Replace geometry and focus survive the mobile viewport matrix
     }
     if (width <= 430) expect(expanded.parts[1].top).toBeGreaterThan(expanded.parts[0].bottom - 2);
     else expect(Math.abs(expanded.parts[1].top - expanded.parts[0].top)).toBeLessThanOrEqual(8);
-    await expect(widget.locator('.matchesCount')).toContainText('of');
     await replaceInput.tap();
     await page.setViewportSize({ width: height, height: width });
     await expect(replaceInput).toBeFocused();
     await expect(replaceInput).toHaveValue('hello');
     await page.locator('#editor .find-widget .button[aria-label="Toggle Replace"]').tap();
     await expect(replaceInput).toBeHidden();
-    await page.locator('#editor .find-widget .button.codicon-widget-close').tap();
+    await page.keyboard.press('Escape');
     await expect(widget).toHaveAttribute('aria-hidden', 'true');
   }
 });
@@ -1817,12 +1824,11 @@ test('Find keyboard shortcut and ribbon controls share Monaco search, Replace Al
   await expect(widget.locator('input, textarea').first()).toBeFocused();
   await expect(page.getByRole('tab', { name: 'Find' })).toHaveAttribute('aria-selected', 'true');
   await expect(widget.locator('input, textarea').first()).toHaveValue('greet');
-  await page.locator('#editor .find-widget .button.codicon-widget-close').tap();
+  await page.keyboard.press('Escape');
   await expect(widget).toHaveAttribute('aria-hidden', 'true');
 
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(widget).toBeVisible();
-  await widget.getByRole('button', { name: 'Toggle Replace' }).tap();
   await widget.locator('textarea.input[aria-label="Replace"]').tap();
   await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeFocused();
   await expect(widget.locator('.matchesCount')).toContainText('of');
@@ -2080,6 +2086,27 @@ test('ordinary tap outside the selection deselects while keeping the ribbon avai
   });
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(true);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+});
+
+test('a tap on another word on the selected line selects that word immediately', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    if (!node) throw new Error('Could not locate the editor touch target.');
+    const original = editor.getTargetAtClientPoint.bind(editor);
+    (editor as typeof editor & { getTargetAtClientPoint: typeof editor.getTargetAtClientPoint }).getTargetAtClientPoint = () => ({
+      position: { lineNumber: 3, column: 16 },
+    });
+    node.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 100, clientY: 100 }));
+    (editor as typeof editor & { getTargetAtClientPoint: typeof editor.getTargetAtClientPoint }).getTargetAtClientPoint = original;
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const editor = window.demoEditor;
+    const selection = editor.getSelection();
+    return selection ? editor.getModel()?.getValueInRange(selection) : '';
+  })).toBe('Greeting');
 });
 
 test('a double tap still selects the same word after the editor moves when the keyboard opens', async ({ page }) => {

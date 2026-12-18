@@ -323,11 +323,13 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const requestGeneration = ++findFocusGeneration;
         const interactionGeneration = userInteractionGeneration;
         const replaceEnabled = replace && isEditable();
+        const requestedFindFocus = preferredFindFocus ?? (replaceEnabled ? 'Replace' : 'Find');
         const action = editor.getAction(replaceEnabled ? 'editor.action.startFindReplaceAction' : 'actions.find');
         if (!action) return;
         void action.run().then(() => requestAnimationFrame(() => {
             if (disposed || requestGeneration !== findFocusGeneration || interactionGeneration !== userInteractionGeneration) return;
-            const inputLabel = preferredFindFocus ?? (replaceEnabled ? 'Replace' : 'Find');
+            const inputLabel = requestedFindFocus;
+            preferredFindFocus = inputLabel;
             node.querySelector<HTMLTextAreaElement>(`.find-widget textarea.input[aria-label="${inputLabel}"]`)?.focus({ preventScroll: true });
             if (findScrollTopBefore !== null) editor.setScrollTop(findScrollTopBefore);
             requestAnimationFrame(() => { findScrollTopBefore = null; });
@@ -525,8 +527,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 renderMenu();
                 updateRibbonLayout();
                 if (mode.id === 'find') {
-                    preferredFindFocus = 'Find';
-                    startFindAction(false);
+                    preferredFindFocus = 'Replace';
+                    startFindAction(true);
                 }
             }, undefined, 'mode');
             button.setAttribute('aria-selected', String(ribbonMode === mode.id));
@@ -991,10 +993,15 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const count = same ? previous.count + 1 : 1;
         const selection = editor.getSelection();
         if (selection && !selection.isEmpty() && !inside(current.position, selection)) {
-            editor.setPosition(current.position, 'monaco-mobile-caret');
-            showHandles(false);
-            hideMenu();
-            tapSequence = { position: current.position, at: now, count: 1 };
+            if (currentWord) {
+                requestAnimationFrame(() => { selectWord(current.position); openMenuAfter(current.position!, current.x, current.y); });
+                tapSequence = null;
+            } else {
+                editor.setPosition(current.position, 'monaco-mobile-caret');
+                showHandles(false);
+                hideMenu();
+                tapSequence = { position: current.position, at: now, count: 1 };
+            }
             return;
         }
         if (count === 2) requestAnimationFrame(() => { selectWord(current.position); openMenuAfter(current.position!, current.x, current.y); });
@@ -1012,6 +1019,14 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const selection = editor.getSelection();
         const position = getPosition(event.clientX, event.clientY);
         if (!position || !selection || selection.isEmpty() || inside(position, selection)) return;
+        const model = editor.getModel();
+        if (model?.getWordAtPosition(position)) {
+            selectWord(position);
+            openMenuAfter(position, event.clientX, event.clientY);
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         editor.setPosition(position, 'monaco-mobile-caret');
         showHandles(false);
         hideMenu();
@@ -1107,7 +1122,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                     renderMenu();
                     updateRibbonLayout();
                 }
-            }, 120);
+            }, 0);
             return;
         }
         if (!(event.metaKey || event.ctrlKey)) return;
