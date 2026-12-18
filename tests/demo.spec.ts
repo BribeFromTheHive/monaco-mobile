@@ -292,6 +292,54 @@ test('ribbon starts auto-hidden and undo/redo expose their enabled state', async
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
 });
 
+test('collapsed ribbon does not reserve editor space, keeps one stable expand target, and closes Find outside its tab', async ({ page }) => {
+  await page.goto(demoUrl);
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  const editor = page.locator('#editor .monaco-editor');
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+  await waitForRibbonLayout(page);
+  const collapsed = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
+    const button = root.querySelector<HTMLElement>('[data-testid="ribbon-collapse"]')!;
+    return {
+      paddingTop: window.demoEditor.getRawOptions().padding?.top ?? 0,
+      ribbonBackground: getComputedStyle(root).backgroundColor,
+      buttonBackground: getComputedStyle(button).backgroundColor,
+      button: button.getBoundingClientRect().toJSON(),
+    };
+  });
+  expect(collapsed.paddingTop).toBe(0);
+  expect(collapsed.ribbonBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(collapsed.buttonBackground).not.toBe('rgba(0, 0, 0, 0)');
+
+  await dispatchContextMenuAtCaret(page);
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+  await waitForRibbonLayout(page);
+  const expanded = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
+    const button = root.querySelector<HTMLElement>('[data-testid="ribbon-collapse"]')!;
+    return {
+      paddingTop: window.demoEditor.getRawOptions().padding?.top ?? 0,
+      ribbonHeight: root.getBoundingClientRect().height,
+      ribbonBackground: getComputedStyle(root).backgroundColor,
+      buttonBackground: getComputedStyle(button).backgroundColor,
+      button: button.getBoundingClientRect().toJSON(),
+    };
+  });
+  expect(expanded.paddingTop).toBeLessThanOrEqual(expanded.ribbonHeight + 1);
+  expect(expanded.ribbonBackground).not.toBe('rgba(0, 0, 0, 0)');
+  expect(expanded.buttonBackground).not.toBe('rgba(0, 0, 0, 0)');
+  expect(Math.abs(expanded.button.left + expanded.button.width / 2 - (collapsed.button.left + collapsed.button.width / 2)), JSON.stringify({ collapsed, expanded })).toBeLessThan(3);
+  expect(Math.abs(expanded.button.top + expanded.button.height / 2 - (collapsed.button.top + collapsed.button.height / 2)), JSON.stringify({ collapsed, expanded })).toBeLessThan(3);
+
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await page.getByRole('tab', { name: 'Indent' }).tap();
+  await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
+  await expect(ribbon).not.toHaveClass(/monaco-mobile-ribbon-find/);
+  await expect(editor).toBeVisible();
+});
+
 test('Find opens replace mode, Tools owns icon-backed Monaco actions, and the menu is separate', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);

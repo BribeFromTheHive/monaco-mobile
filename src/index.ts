@@ -173,9 +173,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let menuTimer = 0;
     let blurGeneration = 0;
     let frame = 0;
-    const getRibbonInset = () => manuallyHidden || autoHidden
-        ? compactRibbonHeight
-        : measuredRibbonInset;
+    const getRibbonInset = () => manuallyHidden || autoHidden ? 0 : measuredRibbonInset;
 
     const hideMenu = () => {
         window.clearTimeout(menuTimer);
@@ -334,6 +332,13 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             requestAnimationFrame(() => { findScrollTopBefore = null; });
         }));
     };
+    const closeFindWidget = () => {
+        findFocusGeneration++;
+        preferredFindFocus = null;
+        findScrollTopBefore = null;
+        node.querySelector<HTMLButtonElement>('.find-widget .codicon-widget-close')?.click();
+        void editor.getAction('closeFindWidget')?.run();
+    };
     const updateRibbonLayout = () => {
         const hidden = manuallyHidden || autoHidden;
         const scrollTopBeforeLayout = findScrollTopBefore ?? editor.getScrollTop();
@@ -342,7 +347,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         touchMenu.dataset.compact = String(hidden);
         ribbonHost.classList.toggle('monaco-mobile-ribbon-compact', hidden);
         const ribbonInset = getRibbonInset();
-        const contentClearance = !hidden && ribbonMode !== 'find' ? 28 : 0;
+        const contentClearance = 0;
         internalPaddingChange = true;
         try {
             originalUpdateOptions({ padding: {
@@ -356,8 +361,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
                 if (disposed) return;
+                updateHandles();
                 measureRibbonRows();
                 updateFindWidgetDock();
+                requestAnimationFrame(() => { if (!disposed) updateHandles(); });
             });
         });
     };
@@ -507,6 +514,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         modeTabs.setAttribute('aria-label', 'Editing modes');
         for (const mode of ribbonModes) {
             const button = addButton(modeTabs, mode.label, () => {
+                if (ribbonMode === 'find' && mode.id !== 'find') closeFindWidget();
                 ribbonMode = mode.id;
                 moreExpanded = false;
                 renderMenu();
@@ -1081,6 +1089,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         editor.layoutOverlayWidget(ribbonWidget);
         measureRibbonRows();
         updateFindWidgetDock();
+        requestAnimationFrame(() => { if (!disposed) updateHandles(); });
     };
     const onMobileFindKey = (event: KeyboardEvent) => {
         if (event.key === 'Escape' && ribbonMode === 'find') {
@@ -1173,6 +1182,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             editor.layoutOverlayWidget(ribbonWidget);
             measureRibbonRows();
             updateFindWidgetDock();
+            requestAnimationFrame(() => { if (!disposed) updateHandles(); });
         });
     };
     const handleLayoutMutationObserver = new MutationObserver(onViewportChange);
