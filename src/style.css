@@ -89,7 +89,7 @@
   flex: 0 0 36px;
   min-height: 36px;
   height: 36px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .monaco-mobile-ribbon-button.find-close {
   width: 44px;
@@ -194,15 +194,15 @@
   right: 4px;
   z-index: 2147483647;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: stretch;
   min-width: 0;
-  max-height: 54px;
+  max-height: 100px;
   box-sizing: border-box;
   padding: 4px;
   gap: 4px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   border: 1px solid var(--ribbon-border);
