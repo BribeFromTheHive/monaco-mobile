@@ -231,6 +231,14 @@
   background: color-mix(in srgb, var(--monaco-mobile-foreground) 3%, transparent);
 }
 .monaco-mobile-ribbon-button.command:hover { background: var(--ribbon-hover); }
+.monaco-mobile-ribbon-button.command:disabled {
+  cursor: default;
+  opacity: .42;
+}
+.monaco-mobile-ribbon-button.more {
+  order: 20;
+  margin-left: 4px;
+}
 .monaco-mobile-ribbon-button.icon-only span {
   position: absolute;
   width: 1px;
