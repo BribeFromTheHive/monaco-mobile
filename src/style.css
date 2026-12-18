@@ -135,28 +135,29 @@
   scrollbar-width: none;
 }
 .monaco-mobile-ribbon-tabs::-webkit-scrollbar { display: none; }
-.monaco-mobile-ribbon-viewport { position: relative; z-index: 3; width: 100%; min-width: 0; max-height: 45px; margin-top: 4px; overflow: hidden; }
+.monaco-mobile-ribbon-viewport { position: relative; z-index: 3; width: 100%; min-width: 0; max-height: 45px; margin-top: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.monaco-mobile-ribbon-viewport::-webkit-scrollbar { display: none; }
 .monaco-mobile-ribbon-content {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  width: 100%;
-  min-width: 0;
+  width: max-content;
+  min-width: 100%;
   gap: 3px 4px;
 }
-.monaco-mobile-ribbon-commands { display: contents; }
+.monaco-mobile-ribbon-commands { display: flex; flex: 0 0 auto; align-items: center; min-width: max-content; gap: 3px 4px; }
 .monaco-mobile-ribbon-navigation,
 .monaco-mobile-ribbon-selection-actions {
   position: relative;
   z-index: 3;
   display: flex;
-  flex: 0 0 100%;
+  flex: 0 0 auto;
   align-items: center;
   min-width: 0;
   gap: 3px 4px;
 }
-.monaco-mobile-ribbon-navigation { flex-wrap: wrap; width: 100%; }
+.monaco-mobile-ribbon-navigation { flex-wrap: nowrap; width: max-content; }
 .monaco-mobile-ribbon-selection-actions { flex: 0 0 auto; flex-wrap: nowrap; }
 .monaco-mobile-ribbon-boundary-group {
   display: inline-flex;
@@ -172,7 +173,7 @@
 }
 .monaco-mobile-ribbon-overflow {
   position: absolute;
-  top: 46px;
+  top: 90px;
   left: 4px;
   right: 4px;
   z-index: 2147483647;
@@ -330,6 +331,7 @@
   min-width: 36px;
   min-height: 36px;
   margin-left: auto;
+  margin-right: -6px;
   padding: 7px;
   border-color: var(--ribbon-border);
   border-radius: 9px;
@@ -343,10 +345,10 @@
   top: 0 !important;
   right: 0 !important;
   left: auto !important;
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
-  padding: 1px;
+  width: 37px;
+  height: 37px;
+  min-height: 37px;
+  padding: 0;
   overflow: hidden;
   border: 1px solid var(--ribbon-border);
   border-radius: 10px;
@@ -354,10 +356,10 @@
 }
 .monaco-mobile-ribbon[data-manually-hidden="true"] .monaco-mobile-ribbon-modes,
 .monaco-mobile-ribbon[data-auto-hidden="true"] .monaco-mobile-ribbon-modes {
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  min-height: 34px;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
   justify-content: center;
   border: 0;
 }
@@ -371,11 +373,11 @@
 .monaco-mobile-ribbon[data-auto-hidden="true"] .monaco-mobile-ribbon-overflow { display: none; }
 .monaco-mobile-ribbon[data-manually-hidden="true"] .monaco-mobile-ribbon-button.ribbon-collapse,
 .monaco-mobile-ribbon[data-auto-hidden="true"] .monaco-mobile-ribbon-button.ribbon-collapse {
-  flex: 0 0 34px;
-  width: 34px;
-  min-width: 34px;
-  min-height: 34px;
-  margin: 0;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  margin: 0 0 0 -1px;
   padding: 6px;
   border: 0;
 }

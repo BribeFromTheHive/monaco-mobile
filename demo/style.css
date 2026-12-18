@@ -14,3 +14,11 @@ button { min-height: 40px; padding: 6px 12px; border: 1px solid #52647a; border-
 button:disabled { opacity: .5; }
 #editor { height: min(58vh, 480px); min-height: 300px; }
 .hint { color: #bac6d8; font-size: .92rem; }
+@media (max-width: 700px) {
+  main { width: min(100% - 20px, 920px); padding: 6px 0 24px; }
+  header { margin-bottom: 10px; }
+  header p { margin: 6px 0; }
+  nav { gap: 4px 12px; line-height: 1.25; }
+  .toolbar { min-height: 44px; padding: 6px 8px; }
+  .hint { margin: 8px 0 0; }
+}
