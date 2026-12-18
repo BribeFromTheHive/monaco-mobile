@@ -170,8 +170,8 @@
 .monaco-mobile-ribbon-selection-actions { flex: 0 0 auto; flex-wrap: nowrap; }
 .monaco-mobile-ribbon-navigation .monaco-mobile-ribbon-button.navigation-icon,
 .monaco-mobile-ribbon-navigation .monaco-mobile-ribbon-button.icon-only {
-  width: 40px;
-  min-width: 40px;
+  width: 44px;
+  min-width: 44px;
   padding-right: 4px;
   padding-left: 4px;
 }
