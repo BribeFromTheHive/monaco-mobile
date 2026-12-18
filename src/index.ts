@@ -1228,6 +1228,12 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 preferredFindFocus = label;
                 findFocusInteractionGeneration = userInteractionGeneration;
             }
+        } else if (target instanceof HTMLTextAreaElement && target.closest('.monaco-editor') && findFocusInteractionGeneration !== null) {
+            // Returning focus to the editor is an explicit choice. Invalidate
+            // queued Find/layout callbacks so they cannot steal it back.
+            findFocusGeneration++;
+            preferredFindFocus = null;
+            findFocusInteractionGeneration = null;
         }
         checkRibbonFocus();
     };
