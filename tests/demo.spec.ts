@@ -19,6 +19,48 @@ async function dispatchContextMenuForSelection(page: import('@playwright/test').
   }, { startLineNumber, startColumn, endLineNumber, endColumn });
 }
 
+/** Read the rendered token DOM, independently of Monaco's coordinate API. */
+async function getRenderedSelectionGeometry(page: import('@playwright/test').Page) {
+  return page.evaluate(() => {
+    const editor = window.demoEditor;
+    const selection = editor.getSelection();
+    const model = editor.getModel();
+    if (!selection || !model) throw new Error('Expected a selection for DOM geometry.');
+    const lineNode = (lineNumber: number) => {
+      const lineText = model.getLineContent(lineNumber);
+      const line = [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+        .find((candidate) => (candidate.textContent ?? '').replace(/\u00a0/g, ' ') === lineText);
+      if (!line) throw new Error(`Could not find rendered Monaco line ${lineNumber}.`);
+      return line;
+    };
+    const characterRect = (line: HTMLElement, index: number) => {
+      const textNodes: Text[] = [];
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+      let offset = 0;
+      for (const text of textNodes) {
+        const length = text.data.length;
+        if (index >= offset && index < offset + length) {
+          const range = document.createRange();
+          range.setStart(text, index - offset);
+          range.setEnd(text, index - offset + 1);
+          return range.getBoundingClientRect();
+        }
+        offset += length;
+      }
+      throw new Error(`Could not measure rendered character ${index}.`);
+    };
+    const startLine = lineNode(selection.startLineNumber);
+    const endLine = lineNode(selection.endLineNumber);
+    const startCharacter = characterRect(startLine, selection.startColumn - 1);
+    const endCharacter = characterRect(endLine, selection.endColumn - 2);
+    const startLineBounds = startLine.getBoundingClientRect();
+    const endLineBounds = endLine.getBoundingClientRect();
+    return { startX: startCharacter.left, endX: endCharacter.right,
+      lineTop: startLineBounds.top, lineBottom: endLineBounds.bottom };
+  });
+}
+
 async function dispatchContextMenuAtCaret(page: import('@playwright/test').Page, lineNumber = 3, column = 9) {
   await page.evaluate(async ({ lineNumber, column }) => {
     const editor = window.demoEditor;
@@ -2609,7 +2651,6 @@ test('clipboard action uses the configured adapter and selected text', async ({ 
 });
 
 test('selection handles stay aligned after page scroll and a late editor layout shift', async ({ page }) => {
-  await page.clock.install();
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('tab', { name: 'Select' }).tap();
@@ -2626,19 +2667,40 @@ test('selection handles stay aligned after page scroll and a late editor layout 
     window.addEventListener('scroll', () => {
       const editor = window.demoEditor;
       const selection = editor.getSelection();
-      const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
       const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
       const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]');
-      if (!selection || !node || !startHandle || !endHandle) return;
-      const bounds = node.getBoundingClientRect();
-      const start = editor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn });
-      const end = editor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn });
+      const model = editor.getModel();
+      if (!selection || !startHandle || !endHandle || !model || selection.startLineNumber !== selection.endLineNumber) return;
+      const lineText = model.getLineContent(selection.startLineNumber);
+      const line = [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+        .find((candidate) => (candidate.textContent ?? '').replace(/\u00a0/g, ' ') === lineText);
+      if (!line) return;
+      const nodes: Text[] = [];
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+      const characterRect = (index: number) => {
+        let offset = 0;
+        for (const text of nodes) {
+          if (index < offset + text.data.length) {
+            const range = document.createRange();
+            range.setStart(text, index - offset);
+            range.setEnd(text, index - offset + 1);
+            return range.getBoundingClientRect();
+          }
+          offset += text.data.length;
+        }
+        return null;
+      };
+      const start = characterRect(selection.startColumn - 1);
+      const end = characterRect(selection.endColumn - 2);
       if (!start || !end) return;
+      const lineBounds = line.getBoundingClientRect();
       const startBounds = startHandle.getBoundingClientRect();
       const endBounds = endHandle.getBoundingClientRect();
       const checks = (window as typeof window & { __handleScrollChecks?: Array<{ x: number; y: number }> }).__handleScrollChecks!;
-      checks.push({ x: Math.max(Math.abs(startBounds.left + 22 - bounds.left - start.left), Math.abs(endBounds.left + 22 - bounds.left - end.left)),
-        y: Math.max(Math.abs(startBounds.top + 22 - bounds.top - start.top - 5), Math.abs(endBounds.top + 22 - bounds.top - end.top - end.height - 17)) });
+      checks.push({ x: Math.max(Math.abs(startBounds.left + startBounds.width / 2 - start.left), Math.abs(endBounds.left + endBounds.width / 2 - end.right)),
+        y: Math.max(Math.abs(startBounds.top + startBounds.height / 2 - lineBounds.top - 5),
+          Math.abs(endBounds.top + endBounds.height / 2 - lineBounds.bottom - 17)) });
     }, { capture: true, passive: true });
   });
 
@@ -2667,31 +2729,16 @@ test('selection handles stay aligned after page scroll and a late editor layout 
   });
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-  const wordBounds = await page.evaluate(() => {
-    const editor = window.demoEditor;
-    const model = editor.getModel();
-    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
-    if (!model || !node) throw new Error('Could not find the Monaco demo editor.');
-    const selection = editor.getSelection();
-    if (!selection || model.getValueInRange(selection) !== 'greet') throw new Error('Expected the sample word to remain selected.');
-    const startPosition = { lineNumber: selection.startLineNumber, column: selection.startColumn };
-    const endPosition = { lineNumber: selection.endLineNumber, column: selection.endColumn };
-    const start = editor.getScrolledVisiblePosition(startPosition);
-    const end = editor.getScrolledVisiblePosition(endPosition);
-    if (!start || !end) throw new Error('The selected sample word is not visible.');
-    const bounds = node.getBoundingClientRect();
-    return { left: bounds.left + start.left, right: bounds.left + end.left,
-      top: bounds.top + start.top, bottom: bounds.top + end.top + end.height };
-  });
+  const wordBounds = await getRenderedSelectionGeometry(page);
   const [startBounds, endBounds] = await Promise.all([startHandle.boundingBox(), endHandle.boundingBox()]);
   if (!startBounds || !endBounds) throw new Error('Selection handles did not have screen positions.');
-  expect(Math.abs(startBounds.x + startBounds.width / 2 - wordBounds.left)).toBeLessThan(8);
-  expect(Math.abs(endBounds.x + endBounds.width / 2 - wordBounds.right)).toBeLessThan(8);
-  expect(Math.abs(startBounds.y + startBounds.height / 2 - (wordBounds.top + 5))).toBeLessThan(4);
-  expect(Math.abs(endBounds.y + endBounds.height / 2 - (wordBounds.bottom + 17))).toBeLessThan(4);
+  expect(Math.abs(startBounds.x + startBounds.width / 2 - wordBounds.startX)).toBeLessThan(3);
+  expect(Math.abs(endBounds.x + endBounds.width / 2 - wordBounds.endX)).toBeLessThan(3);
+  expect(Math.abs(startBounds.y + startBounds.height / 2 - (wordBounds.lineTop + 5))).toBeLessThan(4);
+  expect(Math.abs(endBounds.y + endBounds.height / 2 - (wordBounds.lineBottom + 17))).toBeLessThan(4);
 });
 
-test('selection handles follow text inside a CSS-scaled editor shell', async ({ page }) => {
+test('selection handles follow text inside a CSS-scaled editor shell with fixed overflow widgets', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('tab', { name: 'Select' }).tap();
@@ -2700,6 +2747,7 @@ test('selection handles follow text inside a CSS-scaled editor shell', async ({ 
   await (await bringRibbonCommandIntoViewport(page, 'Select All')).tap();
   await page.evaluate(() => {
     window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
+    window.demoEditor.updateOptions({ fixedOverflowWidgets: true });
     const shell = document.querySelector<HTMLElement>('#editor');
     if (!shell) throw new Error('Could not find the Monaco editor shell.');
     shell.style.transform = 'scale(1.2)';
@@ -2709,39 +2757,56 @@ test('selection handles follow text inside a CSS-scaled editor shell', async ({ 
   const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
   await expect(startHandle).toBeVisible();
   await expect(endHandle).toBeVisible();
-  await expect.poll(async () => page.evaluate(() => {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const [wordBounds, startBounds, endBounds] = await Promise.all([
+    getRenderedSelectionGeometry(page), startHandle.boundingBox(), endHandle.boundingBox(),
+  ]);
+  if (!startBounds || !endBounds) throw new Error('Selection handles did not have screen positions.');
+  expect(Math.abs(startBounds.x + startBounds.width / 2 - wordBounds.startX)).toBeLessThan(3);
+  expect(Math.abs(endBounds.x + endBounds.width / 2 - wordBounds.endX)).toBeLessThan(3);
+  expect(Math.abs(startBounds.y + startBounds.height / 2 - (wordBounds.lineTop + 5))).toBeLessThan(4);
+  expect(Math.abs(endBounds.y + endBounds.height / 2 - (wordBounds.lineBottom + 17))).toBeLessThan(4);
+});
+
+test('selection handles stay rooted through Monaco vertical and horizontal scrolling and line-height changes', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('tab', { name: 'Select' }).tap();
+  await page.evaluate(() => {
     const editor = window.demoEditor;
-    const selection = editor.getSelection();
-    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
-    const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
-    const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]');
-    if (!selection || !node || !startHandle || !endHandle) return Infinity;
-    const bounds = node.getBoundingClientRect();
-    const scaleX = bounds.width / node.offsetWidth;
-    const start = editor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn });
-    const end = editor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn });
-    if (!start || !end) return Infinity;
-    const startX = startHandle.getBoundingClientRect().left + 22;
-    const endX = endHandle.getBoundingClientRect().left + 22;
-    return Math.max(Math.abs(startX - bounds.left - start.left * scaleX), Math.abs(endX - bounds.left - end.left * scaleX));
-  })).toBeLessThan(3);
-  const verticalError = await page.evaluate(() => {
-    const editor = window.demoEditor;
-    const selection = editor.getSelection();
-    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
-    const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
-    const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]');
-    if (!selection || !node || !startHandle || !endHandle) return Infinity;
-    const bounds = node.getBoundingClientRect();
-    const scaleY = bounds.height / node.offsetHeight;
-    const start = editor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn });
-    const end = editor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn });
-    if (!start || !end) return Infinity;
-    const startY = startHandle.getBoundingClientRect().top + 22;
-    const endY = endHandle.getBoundingClientRect().top + 22;
-    return Math.max(Math.abs(startY - bounds.top - start.top * scaleY - 5), Math.abs(endY - bounds.top - (end.top + end.height) * scaleY - 17));
+    editor.setValue(Array.from({ length: 50 }, (_, index) => `const row_${index + 1} = "${'x'.repeat(160)}";`).join('\n'));
+    editor.updateOptions({ fontSize: 18, lineHeight: 28, wordWrap: 'off' });
+    editor.layout();
+    editor.setSelection({ startLineNumber: 20, startColumn: 50, endLineNumber: 25, endColumn: 60 });
+    editor.setScrollTop(19 * 28 - 28);
+    editor.setScrollLeft(300);
   });
-  expect(verticalError).toBeLessThan(4);
+  const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
+  const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
+  await expect(startHandle).toBeVisible();
+  await expect(endHandle).toBeVisible();
+  for (const [fontSize, lineHeight, horizontalScroll] of [[18, 28, 300], [22, 34, 450]]) {
+    await page.evaluate(({ fontSize, lineHeight, horizontalScroll }) => {
+      const editor = window.demoEditor;
+      editor.updateOptions({ fontSize, lineHeight });
+      editor.layout();
+      editor.setScrollTop(19 * lineHeight - lineHeight);
+      editor.setScrollLeft(horizontalScroll);
+    }, { fontSize, lineHeight, horizontalScroll });
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect.poll(async () => {
+      const [geometry, startBounds, endBounds] = await Promise.all([
+        getRenderedSelectionGeometry(page), startHandle.boundingBox(), endHandle.boundingBox(),
+      ]);
+      if (!startBounds || !endBounds) return Infinity;
+      return Math.max(
+        Math.abs(startBounds.x + startBounds.width / 2 - geometry.startX),
+        Math.abs(endBounds.x + endBounds.width / 2 - geometry.endX),
+        Math.abs(startBounds.y + startBounds.height / 2 - (geometry.lineTop + 5)),
+        Math.abs(endBounds.y + endBounds.height / 2 - (geometry.lineBottom + 17)),
+      );
+    }).toBeLessThan(4);
+  }
 });
 
 test('desktop pointer mode shows the TypeScript sample without touch controls', async ({ browser }) => {

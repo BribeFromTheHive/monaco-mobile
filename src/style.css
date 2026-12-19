@@ -602,9 +602,9 @@
 }
 
 .touch-selection-handle::after { top: 12px; left: 21px; width: 2px; height: calc(var(--selection-line-height, 18px) + 8px); }
-.touch-selection-handle-start::before { top: 0; left: 17px; }
+.touch-selection-handle-start::before { top: 0; left: 15px; }
 .touch-selection-handle-start::after { top: 12px; height: calc(var(--selection-line-height, 18px) + 4px); }
-.touch-selection-handle-end::before { top: 8px; left: 17px; }
+.touch-selection-handle-end::before { top: 8px; left: 15px; }
 .touch-selection-handle-end::after {
   top: calc(5px - var(--selection-line-height, 18px));
   height: calc(var(--selection-line-height, 18px) + 3px);

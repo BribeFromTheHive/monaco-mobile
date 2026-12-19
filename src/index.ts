@@ -193,7 +193,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let menuInteraction = false;
     let menuTimer = 0;
     let blurGeneration = 0;
-    let frame = 0;
     let ribbonTabsScrollLeft = 0;
     const getRibbonInset = () => manuallyHidden || autoHidden ? 0 : measuredRibbonInset;
 
@@ -1234,34 +1233,86 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         window.clearTimeout(menuTimer);
         openMenu(position, x, y);
     };
-    const updateHandles = () => {
-        if (!handlesVisible || disposed) return;
+    const getHandleModelPosition = (edge: 'start' | 'end'): MonacoMobilePosition | null => {
         const selection = editor.getSelection();
-        const bounds = node.getBoundingClientRect();
-        if (!selection || selection.isEmpty()) { showHandles(false); return; }
-        const start = drag
-            ? (before(drag.moving, drag.fixed) ? drag.moving : drag.fixed)
-            : { lineNumber: selection.startLineNumber, column: selection.startColumn };
-        const end = drag
-            ? (before(drag.moving, drag.fixed) ? drag.fixed : drag.moving)
+        if (!handlesVisible || !selection || selection.isEmpty()) return null;
+        if (drag) {
+            const start = before(drag.moving, drag.fixed) ? drag.moving : drag.fixed;
+            const end = before(drag.moving, drag.fixed) ? drag.fixed : drag.moving;
+            return edge === 'start' ? start : end;
+        }
+        return edge === 'start'
+            ? { lineNumber: selection.startLineNumber, column: selection.startColumn }
             : { lineNumber: selection.endLineNumber, column: selection.endColumn };
-        const startPos = editor.getScrolledVisiblePosition(start);
-        const endPos = editor.getScrolledVisiblePosition(end);
-        if (!startPos || !endPos) { showHandles(false); return; }
-        // Monaco reports positions in the editor's untransformed CSS-pixel
-        // coordinate space, while getBoundingClientRect() is in viewport
-        // coordinates after ancestor transforms (e.g. zoomed mobile shells).
-        // Apply the editor's rendered scale before positioning fixed handles.
-        const scaleX = node.offsetWidth ? bounds.width / node.offsetWidth : 1;
-        const scaleY = node.offsetHeight ? bounds.height / node.offsetHeight : 1;
-        for (const [edge, point] of [['start', startPos], ['end', endPos]] as const) {
+    };
+    const renderedPosition = (position: MonacoMobilePosition, edge: 'start' | 'end') => {
+        const model = editor.getModel();
+        const visible = editor.getScrolledVisiblePosition(position);
+        if (!model || !visible) return null;
+        const lineText = model.getLineContent(position.lineNumber);
+        const candidates = [...node.querySelectorAll<HTMLElement>('.view-line')]
+            .filter((line) => (line.textContent ?? '').replace(/\u00a0/g, ' ') === lineText);
+        if (!candidates.length) return null;
+        const editorBounds = node.getBoundingClientRect();
+        const scaleY = node.offsetHeight ? editorBounds.height / node.offsetHeight : 1;
+        const expectedTop = editorBounds.top + visible.top * scaleY;
+        const line = candidates.reduce((nearest, candidate) =>
+            Math.abs(candidate.getBoundingClientRect().top - expectedTop) < Math.abs(nearest.getBoundingClientRect().top - expectedTop)
+                ? candidate : nearest);
+        const textNodes: Text[] = [];
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+        const index = edge === 'start' ? position.column - 1 : position.column - 2;
+        let offset = 0;
+        let character: DOMRect | null = null;
+        for (const text of textNodes) {
+            const length = text.data.length;
+            if (index >= offset && index < offset + length) {
+                const range = document.createRange();
+                range.setStart(text, index - offset);
+                range.setEnd(text, index - offset + 1);
+                character = range.getBoundingClientRect();
+                break;
+            }
+            offset += length;
+        }
+        if (!character) {
+            const atLineStart = edge === 'end' && position.column === 1;
+            if (!textNodes.length) {
+                const bounds = line.getBoundingClientRect();
+                const editorBounds = node.getBoundingClientRect();
+                const scaleX = node.offsetWidth ? editorBounds.width / node.offsetWidth : 1;
+                return { x: editorBounds.left + visible.left * scaleX, top: bounds.top, bottom: bounds.bottom, height: bounds.height };
+            }
+            const atLineEnd = !atLineStart && (edge === 'end' || index >= offset);
+            const text = atLineEnd ? textNodes[textNodes.length - 1] : textNodes[0];
+            const range = document.createRange();
+            const at = atLineEnd ? text.length : 0;
+            range.setStart(text, at);
+            range.setEnd(text, at);
+            character = range.getBoundingClientRect();
+        }
+        const bounds = line.getBoundingClientRect();
+        return { x: edge === 'start' ? character.left : character.right, top: bounds.top, bottom: bounds.bottom, height: bounds.height };
+    };
+    const updateHandles = () => {
+        if (disposed) return;
+        const selection = editor.getSelection();
+        if (!handlesVisible || !selection || selection.isEmpty()) {
+            if (handlesVisible) showHandles(false);
+            return;
+        }
+        for (const edge of ['start', 'end'] as const) {
+            const position = getHandleModelPosition(edge);
+            const point = position && renderedPosition(position, edge);
             const handle = handles[edge];
+            if (!point || !handle.isConnected) { handle.style.display = 'none'; continue; }
             handle.classList.toggle('touch-selection-handle-start', edge === 'start');
             handle.classList.toggle('touch-selection-handle-end', edge === 'end');
             handle.style.display = 'block';
-            handle.style.left = `${bounds.left + point.left * scaleX - 22}px`;
-            handle.style.setProperty('--selection-line-height', `${point.height * scaleY}px`);
-            handle.style.top = `${bounds.top + point.top * scaleY + (edge === 'start' ? -17 : point.height * scaleY - 5)}px`;
+            handle.style.left = `${point.x - handle.offsetWidth / 2}px`;
+            handle.style.setProperty('--selection-line-height', `${point.height}px`);
+            handle.style.top = `${edge === 'start' ? point.top - 17 : point.bottom - 5}px`;
         }
     };
     const refreshMenuForSelection = () => {
@@ -1668,10 +1719,19 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         onRibbonPointerDown();
     };
     let viewportRefreshFrame = 0;
-    // Selection handles are fixed to the viewport, so a scroll must move them
-    // immediately with the text. Keep this synchronous refresh separate from
-    // the deferred overlay/layout work below; it also catches nested scrollers.
+    let handleScrollRefreshFrame = 0;
+    // Measure the rendered text after editor scroll has settled; page and
+    // nested-container scroll can be measured synchronously from live DOM rects.
     const onScrollPositionChange = () => updateHandles();
+    const onEditorScroll = () => {
+        window.cancelAnimationFrame(handleScrollRefreshFrame);
+        handleScrollRefreshFrame = window.requestAnimationFrame(() => {
+            handleScrollRefreshFrame = window.requestAnimationFrame(() => {
+                handleScrollRefreshFrame = 0;
+                updateHandles();
+            });
+        });
+    };
     const onViewportChange = () => {
         window.cancelAnimationFrame(viewportRefreshFrame);
         viewportRefreshFrame = window.requestAnimationFrame(() => {
@@ -1695,7 +1755,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     try { editor.updateOptions({ contextmenu: false }); }
     finally { internalPaddingChange = false; }
     const subscriptions = [
-        editor.onDidChangeCursorSelection(onSelection), editor.onDidScrollChange(() => { updateHandles(); }),
+        editor.onDidChangeCursorSelection(onSelection), editor.onDidScrollChange(onEditorScroll),
         editor.onDidFocusEditorText(() => {
             const selection = editor.getSelection();
             if (selection && !selection.isEmpty()) showHandles(true);
@@ -1749,6 +1809,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         window.cancelAnimationFrame(findPanelLayoutFrame);
         if (gesture) window.clearTimeout(gesture.timer);
         window.cancelAnimationFrame(viewportRefreshFrame);
+        window.cancelAnimationFrame(handleScrollRefreshFrame);
         subscriptions.forEach((subscription) => subscription.dispose());
         node.removeEventListener('touchstart', onTouchStart, true);
         node.removeEventListener('touchmove', onTouchMove, true);
