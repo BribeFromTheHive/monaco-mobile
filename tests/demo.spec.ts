@@ -440,7 +440,7 @@ test('selection command scroll position survives a command rerender', async ({ p
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   const viewport = page.locator('[data-testid="ribbon-viewport"]');
   await setSelectEdge(page, 'after');
-  await expect(page.getByRole('button', { name: 'Word âˆ’' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Word −' })).toBeVisible();
   await viewport.evaluate((element) => { element.scrollLeft = element.scrollWidth; element.dispatchEvent(new Event('scroll', { bubbles: true })); });
   const before = await viewport.evaluate((element) => element.scrollLeft);
   await page.getByRole('button', { name: 'Select All', exact: true }).tap();
@@ -608,7 +608,7 @@ test('Select ribbon switches independent edges and applies character and word ch
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(7);
   expect(selection?.endColumn).toBe(23);
-  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(7);
   expect(selection?.endColumn).toBe(14);
@@ -616,7 +616,7 @@ test('Select ribbon switches independent edges and applies character and word ch
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(7);
   expect(selection?.endColumn).toBe(22);
-  const wordMinus = page.getByRole('button', { name: 'Word âˆ’' });
+  const wordMinus = page.getByRole('button', { name: 'Word −' });
   const wordPlus = page.getByRole('button', { name: 'Word +' });
   const [minusWidth, plusWidth] = await Promise.all([
     wordMinus.evaluate((button) => button.getBoundingClientRect().width),
@@ -627,14 +627,14 @@ test('Select ribbon switches independent edges and applies character and word ch
 
   await (await bringRibbonCommandIntoViewport(page, 'Move left')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 21 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 14 });
   await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ endColumn: 22 });
   await setSelectEdge(page, 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Move left')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 6, endColumn: 22 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   const beforeExpanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(beforeExpanded?.startColumn).toBeLessThan(6);
   expect(beforeExpanded?.endColumn).toBe(22);
@@ -648,7 +648,7 @@ test('shrinking either selection edge clamps at the opposite endpoint', async ({
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 8);
   await setSelectEdge(page, 'after');
-  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 7 });
   await page.goto(demoUrl);
@@ -670,7 +670,7 @@ test('Select tab toggles its edge mode and exposes cursor controls', async ({ pa
   const arrowGroup = page.locator('[data-testid="ribbon-arrows"]');
   expect(await arrowGroup.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))))
     .toEqual(['Move left', 'Move up', 'Move down', 'Move right']);
-  await expect(page.getByRole('button', { name: 'Word âˆ’' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Word −' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Word +' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'End', exact: true })).toBeVisible();
@@ -696,7 +696,7 @@ test('Select tab toggles its edge mode and exposes cursor controls', async ({ pa
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 6, endLineNumber: 3, endColumn: 13 });
   await (await bringRibbonCommandIntoViewport(page, 'Move right')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 13 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
   const expanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(expanded?.startColumn).toBeLessThan(7);
   expect(expanded?.endColumn).toBe(13);
@@ -1223,7 +1223,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await expect(page.getByRole('button', { name: 'Word +' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('data-edge', 'after');
     const seedRandom = (() => { let value = seed; return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 0x100000000; }; })();
-    const edgeActions = ['Before/After', 'Move left', 'Move right', 'Word âˆ’', 'Word +'];
+    const edgeActions = ['Before/After', 'Move left', 'Move right', 'Word −', 'Word +'];
     for (let pass = 0; pass < 3; pass++) {
       const sequence = [...edgeActions];
       for (let index = sequence.length - 1; index > 0; index--) {
@@ -1668,14 +1668,14 @@ test('Select tab edge modes drive word chevrons in the expected directions', asy
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
   await setSelectEdge(page, 'before');
-  await page.getByRole('button', { name: 'Word âˆ’', exact: true }).tap();
+  await page.getByRole('button', { name: 'Word −', exact: true }).tap();
   const beforeExpanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(beforeExpanded?.startColumn).toBeLessThan(7);
   expect(beforeExpanded?.endColumn).toBe(22);
   await page.getByRole('button', { name: 'Word +', exact: true }).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ endColumn: 22 });
   await setSelectEdge(page, 'after');
-  await page.getByRole('button', { name: 'Word âˆ’', exact: true }).tap();
+  await page.getByRole('button', { name: 'Word −', exact: true }).tap();
   const afterShrunk = await page.evaluate(() => window.demoEditor.getSelection());
   expect(afterShrunk?.startColumn).toBeLessThanOrEqual(7);
   expect(afterShrunk?.endColumn).toBe(14);
@@ -1840,14 +1840,14 @@ test.skip('ribbon wraps and its collapse control pages wrapped rows', async ({ p
     expect(Math.abs(afterPage.topPadding - beforePage.topPadding), JSON.stringify({ beforePage, afterPage })).toBeLessThanOrEqual(3);
     for (const label of await getVisibleRibbonCommands(page)) reachableCommands.add(label);
   }
-  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word âˆ’', 'Word +', 'Home', 'End']) {
+  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word −', 'Word +', 'Home', 'End']) {
     const command = await bringRibbonCommandIntoViewport(page, label);
     await expect(command, `command can be paged into the visible ribbon: ${label}`).toBeVisible();
     reachableCommands.add(label);
   }
   reachableCommands.add('Select All');
   reachableCommands.add('Deselect');
-  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word âˆ’', 'Word +', 'Home', 'End', 'Deselect'])
+  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word −', 'Word +', 'Home', 'End', 'Deselect'])
     expect(reachableCommands.has(label), `command remains reachable: ${label}`).toBe(true);
 
   await page.addStyleTag({ content: '[data-testid="ribbon-navigation"] > * { flex-basis: 100% !important; min-width: 100% !important; }' });
