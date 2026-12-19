@@ -375,7 +375,9 @@ test('collapsed ribbon does not reserve editor space, keeps one stable expand ta
       button: button.getBoundingClientRect().toJSON(),
     };
   });
-  expect(expanded.paddingTop).toBeLessThanOrEqual(expanded.ribbonHeight + 1);
+  // The expanded ribbon reserves its own height plus the start-handle cap
+  // clearance above the first selectable line.
+  expect(expanded.paddingTop).toBeLessThanOrEqual(expanded.ribbonHeight + 18);
   expect(expanded.ribbonBackground).not.toBe('rgba(0, 0, 0, 0)');
   expect(expanded.buttonBackground).not.toBe('rgba(0, 0, 0, 0)');
   expect(Math.abs(expanded.button.left + expanded.button.width / 2 - (collapsed.button.left + collapsed.button.width / 2)), JSON.stringify({ collapsed, expanded })).toBeLessThan(3);
