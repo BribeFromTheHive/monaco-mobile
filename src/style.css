@@ -501,8 +501,8 @@
 .monaco-mobile-find-panel .monaco-mobile-ribbon-button .find-count-badge {
   position: absolute;
   z-index: 3;
-  top: -5px;
-  right: -5px;
+  top: 1px;
+  right: 1px;
   display: block;
   width: auto;
   min-width: 14px;
