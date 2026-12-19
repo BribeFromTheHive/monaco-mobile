@@ -39,7 +39,7 @@ test('showcase tabs load their editor examples and both themes are available', a
   const nextTheme = initialTheme === 'dark' ? 'light' : 'dark';
   await expect(page.locator('html')).toHaveAttribute('data-theme', nextTheme);
   await expect(selectionShot).toHaveAttribute('src', nextTheme === 'dark'
-    ? '/screenshots/dark/touch-selection.png' : '/screenshots/touch-selection.png');
+    ? './screenshots/dark/touch-selection.png' : './screenshots/touch-selection.png');
   await expect(page.locator('.monaco-mobile-ribbon')).toHaveClass(new RegExp(`monaco-mobile-${nextTheme}`));
   await page.locator('#theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', initialTheme!);
