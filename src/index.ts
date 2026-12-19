@@ -148,6 +148,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let drag: Drag | null = null;
     let menuAnchor: { x: number; y: number; position: MonacoMobilePosition } | null = null;
     let outsideTouch: { pointerId: number; x: number; y: number; target: Element | null; moved: boolean } | null = null;
+    let outsideContact: { x: number; y: number; target: Element | null; moved: boolean } | null = null;
     let ribbonMode: MonacoMobileRibbonMode = 'edit';
     let selectionEdge: 'before' | 'after' = 'before';
     let moreExpanded = false;
@@ -1553,6 +1554,22 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         }
         dismissOutsideTarget(target);
     };
+    const onOutsideTouchStart = (event: TouchEvent) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!event.touches.length || (target && node.contains(target))) return;
+        const touch = event.touches[0];
+        outsideContact = { x: touch.clientX, y: touch.clientY, target, moved: false };
+    };
+    const onOutsideTouchMove = (event: TouchEvent) => {
+        if (!outsideContact || !event.touches.length) return;
+        const touch = event.touches[0];
+        if (Math.hypot(touch.clientX - outsideContact.x, touch.clientY - outsideContact.y) > 10) outsideContact.moved = true;
+    };
+    const onOutsideTouchEnd = (event: TouchEvent) => {
+        const pending = outsideContact;
+        outsideContact = null;
+        if (pending && !pending.moved && event.type === 'touchend') dismissOutsideTarget(pending.target);
+    };
     const onSelection = (event: monacoEditor.ICursorSelectionChangedEvent) => {
         const selection = editor.getSelection();
         // Mirror deliberate user selections into Find. Ignore API/model
@@ -1728,6 +1745,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     window.addEventListener('pointerup', onPointerUp, true);
     window.addEventListener('pointercancel', onPointerUp, true);
     document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('touchstart', onOutsideTouchStart, { capture: true, passive: true });
+    document.addEventListener('touchmove', onOutsideTouchMove, { capture: true, passive: true });
+    document.addEventListener('touchend', onOutsideTouchEnd, true);
+    document.addEventListener('touchcancel', onOutsideTouchEnd, true);
     document.addEventListener('focusout', onDocumentFocusOut, true);
     document.addEventListener('blur', onDocumentFocusOut, true);
     document.addEventListener('focusin', onDocumentFocusIn, true);
@@ -1761,6 +1782,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         window.removeEventListener('pointerup', onPointerUp, true);
         window.removeEventListener('pointercancel', onPointerUp, true);
         document.removeEventListener('pointerdown', dismissOutside, true);
+        document.removeEventListener('touchstart', onOutsideTouchStart, true);
+        document.removeEventListener('touchmove', onOutsideTouchMove, true);
+        document.removeEventListener('touchend', onOutsideTouchEnd, true);
+        document.removeEventListener('touchcancel', onOutsideTouchEnd, true);
         document.removeEventListener('focusout', onDocumentFocusOut, true);
         document.removeEventListener('blur', onDocumentFocusOut, true);
         document.removeEventListener('focusin', onDocumentFocusIn, true);
