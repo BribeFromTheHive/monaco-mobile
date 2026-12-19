@@ -24,6 +24,8 @@ const exampleModes = { find: 'find', selection: 'select', ribbon: 'indent', app:
 let editor: monaco.editor.IStandaloneCodeEditor;
 let mobile: ReturnType<typeof attachMonacoMobile>;
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+const mobileModeToggle = document.querySelector<HTMLInputElement>('#mobile-mode')!;
+let mobileModeEnabled = true;
 const savedTheme = localStorage.getItem('monaco-mobile-demo-theme');
 let activeTheme: 'light' | 'dark' = savedTheme === 'light' || savedTheme === 'dark'
   ? savedTheme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -60,7 +62,7 @@ function createEditor() {
   disposedMenu.hidden = true;
   editor = monaco.editor.create(mount, { value: samples.find, language: 'typescript', theme: activeTheme === 'dark' ? 'vs-dark' : 'vs', automaticLayout: true,
     minimap: { enabled: false }, quickSuggestions: { other: true, comments: false, strings: false }, suggestOnTriggerCharacters: true });
-  mobile = attachMonacoMobile(editor, { clipboard: {
+  mobile = mobileModeEnabled ? attachMonacoMobile(editor, { clipboard: {
     async readText() { return window.demoClipboard; },
     async writeText(text) { window.demoClipboard = text; },
   }, customActions: () => [{ id: 'demo-rebuild-editor', label: 'Rebuild editor',
@@ -81,7 +83,7 @@ function createEditor() {
         range: selection, text: `(${model.getValueInRange(selection)})`,
       }]);
     } }],
-  editorActions: true });
+  editorActions: true }) : { dispose() {}, refresh() {}, showRibbon() {} };
   window.demoEditor = editor;
   window.demoMonaco = monaco;
   window.demoMobile = mobile;
@@ -101,6 +103,17 @@ disposedRecreate.addEventListener('click', () => {
   if (!mount.querySelector('.monaco-editor')) createEditor();
 });
 createEditor();
+mobileModeToggle.addEventListener('change', () => {
+  mobileModeEnabled = mobileModeToggle.checked;
+  document.querySelector('.mode-switch-state')!.textContent = mobileModeEnabled ? 'Monaco Mobile' : 'Monaco';
+  mobile.dispose();
+  mobile = mobileModeEnabled ? attachMonacoMobile(editor, { clipboard: {
+    async readText() { return window.demoClipboard; },
+    async writeText(text) { window.demoClipboard = text; },
+  }, editorActions: true }) : { dispose() {}, refresh() {}, showRibbon() {} };
+  window.demoMobile = mobile;
+  editor.layout();
+});
 
 const editorCard = document.querySelector<HTMLElement>('[data-editor-card]')!;
 const exampleTabs = [...document.querySelectorAll<HTMLButtonElement>('[data-example]')];
