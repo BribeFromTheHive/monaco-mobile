@@ -61,6 +61,69 @@ async function getRenderedSelectionGeometry(page: import('@playwright/test').Pag
   });
 }
 
+/** Read actual Monaco glyph ranges and pseudo-element boxes; never calls a positioning API. */
+async function getVisibleHandleGeometry(page: import('@playwright/test').Page) {
+  return page.evaluate(() => {
+    const editor = window.demoEditor;
+    const model = editor.getModel();
+    const selection = editor.getSelection();
+    if (!model || !selection || selection.isEmpty() || selection.startLineNumber !== selection.endLineNumber) {
+      throw new Error('Expected a non-empty, single-line user selection.');
+    }
+    const lineText = model.getLineContent(selection.startLineNumber);
+    const normalize = (value: string | null) => (value ?? '').replace(/\u00a0/g, ' ');
+    const candidates = [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+      .filter((line) => normalize(line.textContent) === lineText);
+    if (!candidates.length) throw new Error('Could not find the selected rendered Monaco line.');
+    const line = candidates[0];
+    const textNodes: Text[] = [];
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+    const characterRect = (index: number) => {
+      let offset = 0;
+      for (const text of textNodes) {
+        if (index >= offset && index < offset + text.data.length) {
+          const range = document.createRange();
+          range.setStart(text, index - offset);
+          range.setEnd(text, index - offset + 1);
+          return range.getBoundingClientRect();
+        }
+        offset += text.data.length;
+      }
+      throw new Error(`Could not measure selected glyph at model offset ${index}.`);
+    };
+    const selectionStart = characterRect(selection.startColumn - 1);
+    const selectionEnd = characterRect(selection.endColumn - 2);
+    const pseudoBox = (button: HTMLElement, pseudo: '::before' | '::after') => {
+      const style = getComputedStyle(button, pseudo);
+      const number = (value: string) => Number.parseFloat(value) || 0;
+      const rect = button.getBoundingClientRect();
+      const left = rect.left + number(style.left);
+      const top = rect.top + number(style.top);
+      const width = number(style.width) + number(style.borderLeftWidth) + number(style.borderRightWidth);
+      const height = number(style.height) + number(style.borderTopWidth) + number(style.borderBottomWidth);
+      return { left, top, right: left + width, bottom: top + height,
+        centerX: left + width / 2, centerY: top + height / 2, width, height };
+    };
+    const handle = (edge: 'start' | 'end') => {
+      const button = document.querySelector<HTMLElement>(`[data-testid="touch-selection-handle-${edge}"]`);
+      if (!button || getComputedStyle(button).display === 'none') throw new Error(`The ${edge} handle is not visible.`);
+      const circle = pseudoBox(button, '::before');
+      const stem = pseudoBox(button, '::after');
+      const hit = document.elementFromPoint(circle.centerX, circle.centerY);
+      return { circle, stem, circleReceivesHit: hit === button || button.contains(hit),
+        circleHitTarget: hit ? `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ''}${typeof hit.className === 'string' && hit.className ? `.${hit.className.trim().replace(/\s+/g, '.')}` : ''}` : 'none' };
+    };
+    return {
+      selectedText: model.getValueInRange(selection),
+      textStart: { left: selectionStart.left, right: selectionStart.right, top: selectionStart.top, bottom: selectionStart.bottom },
+      textEnd: { left: selectionEnd.left, right: selectionEnd.right, top: selectionEnd.top, bottom: selectionEnd.bottom },
+      start: handle('start'),
+      end: handle('end'),
+    };
+  });
+}
+
 async function dispatchContextMenuAtCaret(page: import('@playwright/test').Page, lineNumber = 3, column = 9) {
   await page.evaluate(async ({ lineNumber, column }) => {
     const editor = window.demoEditor;
@@ -2766,6 +2829,89 @@ test('first-line selection handle clears the expanded ribbon', async ({ page }) 
   if (!handleBounds) throw new Error('The first-line selection handle did not have screen coordinates.');
   expect(Math.abs(handleBounds.x + handleBounds.width / 2 - geometry.startX)).toBeLessThan(3);
   expect(Math.abs(handleBounds.y + handleBounds.height / 2 - (geometry.lineTop + 5))).toBeLessThan(4);
+});
+
+test('real mobile touch selection keeps visible handle pseudo-elements on rendered text', async ({ page }, testInfo) => {
+  await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
+  await expect(page.locator('#editor .view-lines .view-line').first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('before-touch-selection.png') });
+
+  const renderedWordCenter = () => page.evaluate(() => {
+    const normalize = (value: string | null) => (value ?? '').replace(/\u00a0/g, ' ');
+    const line = [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+      .find((candidate) => normalize(candidate.textContent).startsWith('const greet:'));
+    if (!line) throw new Error('The rendered sample word is not visible.');
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = walker.currentNode as Text;
+      const index = text.data.indexOf('greet');
+      if (index < 0) continue;
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + 'greet'.length);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    throw new Error('Could not measure the rendered sample word.');
+  });
+  const firstTap = await renderedWordCenter();
+  await page.touchscreen.tap(firstTap.x, firstTap.y);
+  await page.waitForTimeout(100);
+  // Re-measure after the first real touch because focus/ribbon layout can move the text.
+  const secondTap = await renderedWordCenter();
+  await page.touchscreen.tap(secondTap.x, secondTap.y);
+  const selectedText = () => page.evaluate(() => {
+    const selection = window.demoEditor.getSelection();
+    return selection ? window.demoEditor.getModel()?.getValueInRange(selection) ?? '' : '';
+  });
+  await expect.poll(selectedText).toBe('greet');
+  await expect(page.locator('[data-testid="touch-selection-handle-start"]')).toBeVisible();
+  await expect(page.locator('[data-testid="touch-selection-handle-end"]')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('after-touch-selection.png') });
+
+  const assertRenderedBoundaries = async (state: string) => {
+    const geometry = await getVisibleHandleGeometry(page);
+    expect(geometry.selectedText, `${state}: the user-created selection must remain non-empty`).not.toBe('');
+    expect(Math.abs(geometry.start.stem.centerX - geometry.textStart.left), `${state}: start stem vs rendered selection start`).toBeLessThan(1.5);
+    expect(Math.abs(geometry.end.stem.centerX - geometry.textEnd.right), `${state}: end stem vs rendered selection end`).toBeLessThan(1.5);
+    expect(Math.abs(geometry.start.circle.centerX - geometry.start.stem.centerX), `${state}: start circle/stem x alignment`).toBeLessThan(0.5);
+    expect(Math.abs(geometry.end.circle.centerX - geometry.end.stem.centerX), `${state}: end circle/stem x alignment`).toBeLessThan(0.5);
+    expect(geometry.start.stem.top, `${state}: start stem must reach the rendered glyph`).toBeLessThan(geometry.textStart.bottom);
+    expect(geometry.start.stem.bottom, `${state}: start stem must reach the rendered glyph`).toBeGreaterThan(geometry.textStart.top);
+    expect(geometry.end.stem.top, `${state}: end stem must reach the rendered glyph`).toBeLessThan(geometry.textEnd.bottom);
+    expect(geometry.end.stem.bottom, `${state}: end stem must reach the rendered glyph`).toBeGreaterThan(geometry.textEnd.top);
+    expect(geometry.start.circleReceivesHit, `${state}: start circle must not be covered; hit ${geometry.start.circleHitTarget}; geometry ${JSON.stringify(geometry.start)}`).toBe(true);
+    expect(geometry.end.circleReceivesHit, `${state}: end circle must not be covered; hit ${geometry.end.circleHitTarget}; geometry ${JSON.stringify(geometry.end)}`).toBe(true);
+  };
+
+  await assertRenderedBoundaries('after double-tap selection and ribbon expansion');
+
+  // Exercise an actual keyboard-driven selection change from the touch-created range.
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(selectedText).not.toBe('');
+  await assertRenderedBoundaries('after keyboard selection adjustment');
+
+  // Use browser wheel input to scroll the page; no synthetic scroll event is dispatched.
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(12, 12);
+  await page.mouse.wheel(0, 160);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
+  await assertRenderedBoundaries('after real page scroll');
+
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+  await page.getByRole('button', { name: 'Collapse ribbon' }).tap();
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
+  await assertRenderedBoundaries('after ribbon collapse');
+  await page.getByRole('button', { name: 'Expand ribbon' }).tap();
+  await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
+  await assertRenderedBoundaries('after ribbon re-expansion');
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await assertRenderedBoundaries('after narrow viewport resize');
+  await page.setViewportSize({ width: 412, height: 800 });
+  await assertRenderedBoundaries('after wide mobile viewport resize');
 });
 
 test('selection handles follow text inside a CSS-scaled editor shell with fixed overflow widgets', async ({ page }) => {
