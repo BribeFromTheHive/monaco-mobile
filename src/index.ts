@@ -151,10 +151,19 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let selectionEdge: 'before' | 'after' = 'before';
     let moreExpanded = false;
     let focusGeneration = 0;
-    let findFocusGeneration = 0;
-    let userInteractionGeneration = 0;
-    let preferredFindFocus: 'Find' | 'Replace' | null = null;
-    let findFocusInteractionGeneration: number | null = null;
+    let findSearchText = '';
+    let findReplaceText = '';
+    const findHistory: string[] = [];
+    const replaceHistory: string[] = [];
+    let findLastFocusedField = 'find-input';
+    let findMatchCase = false;
+    let findWholeWord = false;
+    let findRegex = false;
+    let findMatches: monacoEditor.FindMatch[] = [];
+    let findDecorations: string[] = [];
+    let currentFindIndex = -1;
+    let findSelectionRefreshFrame = 0;
+    let findPanelLayoutFrame = 0;
     let manuallyHidden = false;
     let autoHideEnabled = true;
     let autoHidden = true;
@@ -162,11 +171,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let ribbonWindowStart = 0;
     let ribbonRowCount = 0;
     let ribbonScrollLeft = 0;
-    let measuredFindHeight = 0;
-    let findScrollTopBefore: number | null = null;
     let internalPaddingChange = false;
     const originalPadding = editor.getRawOptions().padding ?? { top: 0, bottom: 0 };
-    let baseFindOptions = { ...(editor.getRawOptions().find ?? {}) };
     let baseContextMenu = editor.getRawOptions().contextmenu ?? true;
     const contextmenuOption = 24 as monacoEditor.EditorOption;
     const paddingOption = 84 as monacoEditor.EditorOption;
@@ -178,17 +184,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (!internalPaddingChange) {
             if ('contextmenu' in options) baseContextMenu = options.contextmenu ?? baseContextMenu;
             if (options.padding) basePadding = { top: options.padding.top ?? 0, bottom: options.padding.bottom ?? 0 };
-            if (options.find) baseFindOptions = { ...baseFindOptions, ...options.find };
         }
-        originalUpdateOptions(options.find
-            ? { ...options, find: { ...baseFindOptions, addExtraSpaceOnTop: false } }
-            : options);
+        originalUpdateOptions(options);
     };
-    // The mobile ribbon docks Find as an overlay. Monaco's default top view zone
-    // otherwise remains in the document flow when the ribbon hides the widget.
-    internalPaddingChange = true;
-    try { originalUpdateOptions({ find: { ...baseFindOptions, addExtraSpaceOnTop: false } }); }
-    finally { internalPaddingChange = false; }
     const compactRibbonHeight = 36;
     let measuredRibbonInset = compactRibbonHeight;
     let handlesVisible = false;
@@ -217,6 +215,144 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const getPosition = (x: number, y: number): MonacoMobilePosition | undefined => {
         const position = editor.getTargetAtClientPoint(x, y)?.position;
         return position ? { lineNumber: position.lineNumber, column: position.column } : undefined;
+    };
+    const rememberFindHistory = (kind: 'find' | 'replace', value: string) => {
+        const history = kind === 'find' ? findHistory : replaceHistory;
+        const trimmed = value.trim();
+        if (!trimmed) return;
+        const existing = history.indexOf(trimmed);
+        if (existing >= 0) history.splice(existing, 1);
+        history.unshift(trimmed);
+        history.length = Math.min(history.length, 8);
+    };
+    const updateFindStatus = (message: string) => {
+        const status = touchMenu.querySelector<HTMLElement>('[data-testid="find-status"]');
+        if (status) status.textContent = message;
+        const matchCount = findSearchText ? findMatches.length : 0;
+        const hasMatches = matchCount > 0;
+        const previous = touchMenu.querySelector<HTMLButtonElement>('[data-testid="find-previous"]');
+        const next = touchMenu.querySelector<HTMLButtonElement>('[data-testid="find-next"]');
+        if (previous) {
+            previous.hidden = !hasMatches;
+            previous.disabled = !hasMatches;
+        }
+        if (next) {
+            next.hidden = !hasMatches;
+            next.disabled = !hasMatches;
+        }
+        const replaceOne = touchMenu.querySelector<HTMLButtonElement>('[data-testid="find-replace-one"]');
+        const replaceAll = touchMenu.querySelector<HTMLButtonElement>('[data-testid="find-replace-all"]');
+        const replaceRow = touchMenu.querySelector<HTMLElement>('[data-testid="find-replace-row"]');
+        const replaceRowShouldHide = !hasMatches;
+        const replaceRowVisibilityChanged = Boolean(replaceRow && replaceRow.hidden !== replaceRowShouldHide);
+        const oneCount = replaceOne?.querySelector<HTMLElement>('.find-count-badge');
+        const allCount = replaceAll?.querySelector<HTMLElement>('.find-count-badge');
+        if (oneCount) oneCount.textContent = hasMatches ? '1' : '0';
+        if (allCount) allCount.textContent = String(matchCount);
+        if (replaceOne) {
+            replaceOne.disabled = !isEditable() || currentFindIndex < 0 || !hasMatches;
+            replaceOne.setAttribute('aria-label', hasMatches ? 'Replace current match (1)' : 'Replace current match (0)');
+            replaceOne.title = hasMatches ? 'Replace current match' : 'No matches to replace';
+        }
+        if (replaceAll) {
+            replaceAll.hidden = matchCount <= 1;
+            replaceAll.disabled = !isEditable() || !hasMatches;
+            replaceAll.setAttribute('aria-label', `Replace all ${matchCount} matches`);
+            replaceAll.title = hasMatches ? `Replace all ${matchCount} matches` : 'No matches to replace';
+        }
+        if (replaceRow) replaceRow.hidden = replaceRowShouldHide;
+        if (replaceRowVisibilityChanged && ribbonMode === 'find' && !findPanelLayoutFrame) {
+            findPanelLayoutFrame = window.requestAnimationFrame(() => {
+                findPanelLayoutFrame = 0;
+                if (!disposed && ribbonMode === 'find') measureRibbonRows();
+            });
+        }
+    };
+    const updateFindDecorations = () => {
+        const model = editor.getModel();
+        if (!model) {
+            findDecorations = editor.deltaDecorations(findDecorations, []);
+            return;
+        }
+        findDecorations = editor.deltaDecorations(findDecorations, findMatches.map((match, index) => ({
+            range: match.range,
+            options: { inlineClassName: index === currentFindIndex ? 'monaco-mobile-find-match-current' : 'monaco-mobile-find-match' },
+        })));
+    };
+    const refreshFindMatches = (preferredIndex?: number) => {
+        const model = editor.getModel();
+        findMatches = [];
+        currentFindIndex = -1;
+        if (model && findSearchText) {
+            try {
+                const wordSeparators = findWholeWord ? editor.getOption(132 as monacoEditor.EditorOption) : null;
+                findMatches = model.findMatches(findSearchText, false, findRegex, findMatchCase, wordSeparators, true);
+                if (findMatches.length) {
+                    if (preferredIndex !== undefined) currentFindIndex = Math.max(0, Math.min(preferredIndex, findMatches.length - 1));
+                    else {
+                        const selection = editor.getSelection();
+                        const selected = selection ? findMatches.findIndex((match) =>
+                            match.range.startLineNumber === selection.startLineNumber && match.range.startColumn === selection.startColumn &&
+                            match.range.endLineNumber === selection.endLineNumber && match.range.endColumn === selection.endColumn) : -1;
+                        currentFindIndex = selected >= 0 ? selected : 0;
+                    }
+                }
+            } catch {
+                findMatches = [];
+                updateFindDecorations();
+                updateFindStatus('Invalid regular expression');
+                return;
+            }
+        }
+        updateFindDecorations();
+        const message = !findSearchText ? ''
+            : findMatches.length ? `${currentFindIndex + 1} of ${findMatches.length}` : 'No matches';
+        updateFindStatus(message);
+    };
+    const moveFindMatch = (direction: -1 | 1) => {
+        if (!findMatches.length) return;
+        const nextIndex = currentFindIndex < 0 ? (direction > 0 ? 0 : findMatches.length - 1)
+            : (currentFindIndex + direction + findMatches.length) % findMatches.length;
+        currentFindIndex = nextIndex;
+        updateFindDecorations();
+        const match = findMatches[nextIndex];
+        editor.setSelection(match.range, 'monaco-mobile-find');
+        editor.revealRangeInCenterIfOutsideViewport(match.range);
+        updateFindStatus(`${nextIndex + 1} of ${findMatches.length}`);
+    };
+    const replacementText = (match: monacoEditor.FindMatch) => {
+        if (!findRegex || !match.matches) return findReplaceText;
+        const matchedText = editor.getModel()?.getValueInRange(match.range) ?? '';
+        return findReplaceText.replace(/\$(\$|&|\d{1,2})/g, (token, group: string) => {
+            if (group === '$') return '$';
+            if (group === '&') return matchedText;
+            return match.matches?.[Number(group)] ?? token;
+        });
+    };
+    const replaceCurrentFindMatch = () => {
+        const model = editor.getModel();
+        const match = findMatches[currentFindIndex];
+        if (!model || !match || !isEditable()) return;
+        const startOffset = model.getOffsetAt(match.range.getStartPosition());
+        editor.executeEdits('monaco-mobile-find-replace', [{ range: match.range, text: replacementText(match) }]);
+        refreshFindMatches(currentFindIndex);
+        const next = findMatches.findIndex((candidate) => model.getOffsetAt(candidate.range.getStartPosition()) >= startOffset);
+        if (next >= 0) moveFindMatch(1);
+        touchMenu.querySelector<HTMLTextAreaElement>('[data-testid="find-input"]')?.focus({ preventScroll: true });
+    };
+    const replaceAllFindMatches = () => {
+        const model = editor.getModel();
+        if (!model || !findMatches.length || !isEditable()) return;
+        const edits = findMatches.map((match) => ({ range: match.range, text: replacementText(match) }));
+        editor.executeEdits('monaco-mobile-find-replace-all', edits);
+        refreshFindMatches(0);
+        touchMenu.querySelector<HTMLTextAreaElement>('[data-testid="find-input"]')?.focus({ preventScroll: true });
+    };
+    const clearFindHighlights = () => {
+        findMatches = [];
+        currentFindIndex = -1;
+        updateFindDecorations();
+        updateFindStatus('');
     };
     const focusEditor = () => {
         editor.focus();
@@ -328,62 +464,23 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             ? topRightCornerPreference
             : { top: 0, left: 0 } }),
     };
-    const updateFindWidgetDock = () => {
-        const findWidget = node.querySelector<HTMLElement>('.find-widget');
-        if (ribbonMode === 'find' && findWidget && !manuallyHidden && !autoHidden) {
-            const ribbonBounds = touchMenu.getBoundingClientRect();
-            const editorTop = node.getBoundingClientRect().top;
-            node.style.setProperty('--monaco-mobile-find-top', `${Math.max(getRibbonInset(), ribbonBounds.bottom - editorTop + 4)}px`);
-            const visible = findWidget.getBoundingClientRect().height > 0 && findWidget.getAttribute('aria-hidden') !== 'true';
-            measuredFindHeight = visible ? findWidget.getBoundingClientRect().height : 0;
-        } else {
-            measuredFindHeight = 0;
-            node.style.removeProperty('--monaco-mobile-find-top');
-        }
-    };
-    const startFindAction = (replace: boolean) => {
-        if (findScrollTopBefore === null) findScrollTopBefore = editor.getScrollTop();
-        const requestGeneration = ++findFocusGeneration;
-        const interactionGeneration = userInteractionGeneration;
-        const replaceEnabled = replace && isEditable();
-        const requestedFindFocus = preferredFindFocus ?? (replaceEnabled ? 'Replace' : 'Find');
-        const action = editor.getAction(replaceEnabled ? 'editor.action.startFindReplaceAction' : 'actions.find');
-        if (!action) return;
-        void action.run().then(() => requestAnimationFrame(() => {
-            if (disposed || requestGeneration !== findFocusGeneration || interactionGeneration !== userInteractionGeneration) return;
-            const inputLabel = requestedFindFocus;
-            preferredFindFocus = inputLabel;
-            node.querySelector<HTMLTextAreaElement>(`.find-widget textarea.input[aria-label="${inputLabel}"]`)?.focus({ preventScroll: true });
-            if (findScrollTopBefore !== null) editor.setScrollTop(findScrollTopBefore);
-            requestAnimationFrame(() => { findScrollTopBefore = null; });
-        }));
-    };
-    const closeFindWidget = () => {
-        findFocusGeneration++;
-        preferredFindFocus = null;
-        findFocusInteractionGeneration = null;
-        findScrollTopBefore = null;
-        node.querySelector<HTMLButtonElement>('.find-widget .codicon-widget-close')?.click();
-        void editor.getAction('closeFindWidget')?.run();
+    const seedFindFromSelection = () => {
+        const model = editor.getModel();
+        const selection = editor.getSelection();
+        if (model && selection && !selection.isEmpty()) findSearchText = model.getValueInRange(selection);
     };
     const updateRibbonLayout = () => {
         const hidden = manuallyHidden || autoHidden;
-        const scrollTopBeforeLayout = findScrollTopBefore ?? editor.getScrollTop();
+        const scrollTopBeforeLayout = editor.getScrollTop();
         touchMenu.dataset.manuallyHidden = String(manuallyHidden);
         touchMenu.dataset.autoHidden = String(autoHidden);
         touchMenu.dataset.compact = String(hidden);
         ribbonHost.classList.toggle('monaco-mobile-ribbon-compact', hidden);
-        ribbonHost.classList.toggle('monaco-mobile-ribbon-find', ribbonMode === 'find');
-        // Clear Find's measured height before calculating padding when the ribbon
-        // is collapsed directly from the Find tab.
-        updateFindWidgetDock();
         const ribbonInset = hidden ? 0 : measuredRibbonInset;
-        const findInset = hidden || ribbonMode !== 'find' || measuredFindHeight === 0
-            ? 0 : measuredFindHeight + 8;
         internalPaddingChange = true;
         try {
             originalUpdateOptions({ padding: {
-                top: basePadding.top + ribbonInset + findInset,
+                top: basePadding.top + ribbonInset,
                 bottom: basePadding.bottom,
             } });
         } finally { internalPaddingChange = false; }
@@ -394,7 +491,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 if (disposed) return;
                 updateHandles();
                 measureRibbonRows();
-                updateFindWidgetDock();
                 requestAnimationFrame(() => { if (!disposed) updateHandles(); });
             });
         });
@@ -402,6 +498,27 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const measureRibbonRows = () => {
         const content = touchMenu.querySelector<HTMLElement>('[data-testid="ribbon-content"]');
         if (!content) return;
+        const viewport = touchMenu.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]');
+        if (ribbonMode === 'find') {
+            ribbonRowCount = 1;
+            ribbonWindowStart = 0;
+            touchMenu.dataset.ribbonInitialized = 'true';
+            touchMenu.dataset.ribbonRowCount = '1';
+            touchMenu.dataset.ribbonWindowStart = '0';
+            if (viewport) viewport.style.height = '';
+            content.style.transform = 'none';
+            for (const testId of ['ribbon-page-previous', 'ribbon-page-next']) {
+                const button = touchMenu.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
+                if (button) button.hidden = true;
+            }
+            const nextInset = manuallyHidden || autoHidden ? compactRibbonHeight
+                : Math.max(compactRibbonHeight, Math.ceil(touchMenu.getBoundingClientRect().height));
+            if (nextInset !== measuredRibbonInset) {
+                measuredRibbonInset = nextInset;
+                updateRibbonLayout();
+            }
+            return;
+        }
         const items = [...content.querySelectorAll<HTMLElement>('.monaco-mobile-ribbon-button, [data-testid="ribbon-arrows"]')]
             .filter((item) => item.getClientRects().length > 0);
         const contentTop = content.getBoundingClientRect().top;
@@ -430,7 +547,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             if (button) { button.hidden = compact || ribbonRowCount <= 1; button.disabled = disabled; }
         }
         let layoutChanged = previousRowCount !== ribbonRowCount;
-        const viewport = touchMenu.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]');
         if (viewport) {
             const hidden = compact;
             const first = tops[ribbonWindowStart] ?? tops[0] ?? 0;
@@ -454,6 +570,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const activeControl = touchMenu.contains(document.activeElement) && document.activeElement instanceof HTMLElement
             ? { label: document.activeElement.getAttribute('aria-label'), role: document.activeElement.getAttribute('role'),
                 testid: (document.activeElement as HTMLElement).dataset.testid,
+                selectionStart: (document.activeElement as HTMLInputElement).selectionStart,
+                selectionEnd: (document.activeElement as HTMLInputElement).selectionEnd,
                 classes: [...document.activeElement.classList].filter((name) => name === 'mode' || name === 'more' || name === 'edge-toggle') }
             : undefined;
         touchMenu.replaceChildren();
@@ -566,15 +684,16 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                     updateRibbonLayout();
                     return;
                 }
-                if (ribbonMode === 'find' && mode.id !== 'find') closeFindWidget();
+                if (ribbonMode === 'find' && mode.id !== 'find') clearFindHighlights();
+                if (mode.id === 'find') seedFindFromSelection();
                 ribbonMode = mode.id;
                 if (mode.id === 'select') selectionEdge = 'before';
                 moreExpanded = false;
                 renderMenu();
                 updateRibbonLayout();
                 if (mode.id === 'find') {
-                    preferredFindFocus = 'Replace';
-                    startFindAction(true);
+                    refreshFindMatches();
+                    requestAnimationFrame(() => touchMenu.querySelector<HTMLTextAreaElement>('[data-testid="find-input"]')?.focus({ preventScroll: true }));
                 }
             }, selectEdgeIcon, 'mode');
             button.setAttribute('aria-selected', String(ribbonMode === mode.id));
@@ -591,7 +710,179 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             }
             if (ribbonMode === mode.id) button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
-        if (ribbonMode === 'edit') {
+        if (ribbonMode === 'find') {
+            const panel = document.createElement('div');
+            panel.className = 'monaco-mobile-find-panel';
+            panel.dataset.testid = 'find-panel';
+            panel.setAttribute('role', 'group');
+            panel.setAttribute('aria-label', 'Find and replace');
+            const searchRow = document.createElement('div');
+            searchRow.className = 'monaco-mobile-find-row';
+            const makeField = (label: 'Find' | 'Replace', value: string, testId: string, inputHandler: (next: string) => void) => {
+                const kind = label === 'Find' ? 'find' : 'replace';
+                const fieldWrap = document.createElement('div');
+                fieldWrap.className = 'monaco-mobile-find-field';
+                const field = document.createElement('textarea');
+                field.className = 'monaco-mobile-find-input input';
+                field.rows = 1;
+                field.value = value;
+                field.placeholder = label;
+                field.setAttribute('aria-label', label);
+                field.dataset.testid = testId;
+                field.autocapitalize = 'off';
+                field.autocomplete = 'off';
+                field.spellcheck = false;
+                const clear = addButton(fieldWrap, `Clear ${label}`, () => {
+                    field.value = '';
+                    clear.hidden = true;
+                    inputHandler('');
+                    field.focus({ preventScroll: true });
+                }, '<path d="M6 6l12 12M18 6 6 18"/>', 'find-clear icon-only');
+                clear.dataset.testid = `${kind}-clear`;
+                clear.title = `Clear ${label}`;
+                clear.hidden = !field.value;
+                const historyEntries = kind === 'find' ? findHistory : replaceHistory;
+                const openHistory = () => {
+                    rememberFindHistory(kind, field.value);
+                    if (!historyEntries.length) return;
+                    fieldWrap.querySelector('[data-testid="find-history"]')?.remove();
+                    const historyMenu = document.createElement('div');
+                    historyMenu.className = 'monaco-mobile-find-history';
+                    historyMenu.dataset.testid = 'find-history';
+                    historyMenu.setAttribute('role', 'menu');
+                    historyMenu.setAttribute('aria-label', `${label} history`);
+                    for (const entry of historyEntries) {
+                        const option = document.createElement('button');
+                        option.type = 'button';
+                        option.className = 'monaco-mobile-find-history-item';
+                        option.setAttribute('role', 'menuitem');
+                        option.setAttribute('aria-label', `Use ${label.toLowerCase()} text ${entry}`);
+                        option.title = entry;
+                        option.textContent = entry;
+                        option.addEventListener('pointerdown', (event) => { event.preventDefault(); event.stopPropagation(); });
+                        option.addEventListener('click', () => {
+                            field.value = entry;
+                            clear.hidden = false;
+                            inputHandler(entry);
+                            historyMenu.remove();
+                            field.focus({ preventScroll: true });
+                        });
+                        historyMenu.appendChild(option);
+                    }
+                    fieldWrap.appendChild(historyMenu);
+                };
+                field.addEventListener('input', () => {
+                    clear.hidden = !field.value;
+                    inputHandler(field.value);
+                });
+                field.addEventListener('focus', () => { findLastFocusedField = testId; });
+                field.addEventListener('blur', () => rememberFindHistory(kind, field.value));
+                field.addEventListener('contextmenu', (event) => { event.preventDefault(); openHistory(); });
+                field.addEventListener('keydown', (event) => {
+                    if (event.altKey && event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        openHistory();
+                        return;
+                    }
+                    if (event.key === 'Escape' && fieldWrap.querySelector('[data-testid="find-history"]')) {
+                        event.preventDefault();
+                        fieldWrap.querySelector('[data-testid="find-history"]')?.remove();
+                        field.focus({ preventScroll: true });
+                        return;
+                    }
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        rememberFindHistory(kind, field.value);
+                        moveFindMatch(event.shiftKey ? -1 : 1);
+                    }
+                });
+                fieldWrap.appendChild(field);
+                return fieldWrap;
+            };
+            const searchInput = makeField('Find', findSearchText, 'find-input', (value) => {
+                findSearchText = value;
+                refreshFindMatches();
+            });
+            searchRow.appendChild(searchInput);
+            const status = document.createElement('span');
+            status.className = 'monaco-mobile-find-status matchesCount';
+            status.dataset.testid = 'find-status';
+            status.setAttribute('role', 'status');
+            status.setAttribute('aria-live', 'polite');
+            status.textContent = !findSearchText ? ''
+                : findMatches.length ? `${Math.max(0, currentFindIndex) + 1} of ${findMatches.length}` : 'No matches';
+            searchRow.appendChild(status);
+            const matchCase = addButton(searchRow, 'Aa', () => {
+                findMatchCase = !findMatchCase;
+                matchCase.setAttribute('aria-pressed', String(findMatchCase));
+                refreshFindMatches();
+            }, undefined, 'find-toggle');
+            matchCase.setAttribute('aria-label', 'Match case');
+            matchCase.title = 'Match case';
+            matchCase.setAttribute('aria-pressed', String(findMatchCase));
+            matchCase.dataset.testid = 'find-match-case';
+            const wholeWord = addButton(searchRow, 'W', () => {
+                findWholeWord = !findWholeWord;
+                wholeWord.setAttribute('aria-pressed', String(findWholeWord));
+                refreshFindMatches();
+            }, undefined, 'find-toggle');
+            wholeWord.setAttribute('aria-label', 'Match whole word');
+            wholeWord.title = 'Match whole word';
+            wholeWord.setAttribute('aria-pressed', String(findWholeWord));
+            wholeWord.dataset.testid = 'find-whole-word';
+            const regex = addButton(searchRow, '.*', () => {
+                findRegex = !findRegex;
+                regex.setAttribute('aria-pressed', String(findRegex));
+                refreshFindMatches();
+            }, undefined, 'find-toggle');
+            regex.setAttribute('aria-label', 'Use regular expression');
+            regex.title = 'Use regular expression';
+            regex.setAttribute('aria-pressed', String(findRegex));
+            regex.dataset.testid = 'find-regex';
+            const previous = addButton(searchRow, '', () => moveFindMatch(-1), '<path d="m15 18-6-6 6-6"/>', 'find-icon');
+            previous.setAttribute('aria-label', 'Previous match');
+            previous.title = 'Previous match (Shift+Enter)';
+            previous.dataset.testid = 'find-previous';
+            const next = addButton(searchRow, '', () => moveFindMatch(1), '<path d="m9 18 6-6-6-6"/>', 'find-icon');
+            next.setAttribute('aria-label', 'Next match');
+            next.title = 'Next match (Enter)';
+            next.dataset.testid = 'find-next';
+            const replaceRow = document.createElement('div');
+            replaceRow.className = 'monaco-mobile-find-row monaco-mobile-replace-row';
+            replaceRow.dataset.testid = 'find-replace-row';
+            const replaceInput = makeField('Replace', findReplaceText, 'replace-input', (value) => { findReplaceText = value; });
+            replaceRow.appendChild(replaceInput);
+            if (isEditable()) {
+                const replace = addButton(replaceRow, '', replaceCurrentFindMatch,
+                    '<path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/>',
+                    'find-action find-action-icon icon-only');
+                replace.dataset.testid = 'find-replace-one';
+                const oneCount = document.createElement('span');
+                oneCount.className = 'find-count-badge';
+                oneCount.setAttribute('aria-hidden', 'true');
+                oneCount.textContent = '0';
+                replace.appendChild(oneCount);
+                const replaceAll = addButton(replaceRow, '', replaceAllFindMatches,
+                    '<path d="m17.5 3.5 3.5 3.5-3.5 3.5M21 7H8a4.5 4.5 0 0 0-4.5 4.5"/><path d="m6.5 20.5-3.5-3.5 3.5-3.5M3 17h13a4.5 4.5 0 0 0 4.5-4.5"/>',
+                    'find-action find-action-icon icon-only');
+                replaceAll.dataset.testid = 'find-replace-all';
+                replaceAll.title = 'Replace all matches';
+                const allCount = document.createElement('span');
+                allCount.className = 'find-count-badge';
+                allCount.setAttribute('aria-hidden', 'true');
+                allCount.textContent = '0';
+                replaceAll.appendChild(allCount);
+                const spacer = document.createElement('span');
+                spacer.className = 'monaco-mobile-replace-spacer';
+                spacer.setAttribute('aria-hidden', 'true');
+                replaceRow.appendChild(spacer);
+            }
+            panel.append(searchRow, replaceRow);
+            editRow.appendChild(panel);
+            refreshFindMatches();
+            updateFindStatus(findSearchText ? `${currentFindIndex + 1} of ${findMatches.length}` : '');
+        } else if (ribbonMode === 'edit') {
             for (const action of ['cut', 'copy', 'paste', 'delete'] as const) {
                 if (!mobileActions.includes(action)) continue;
                 addButton(editRow, actionLabels[action], () => { void runAction(action); }, actionIcons[action]);
@@ -881,13 +1172,14 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             } else manuallyHidden = true;
             collapse.focus({ preventScroll: true });
             renderMenu();
-            touchMenu.querySelector<HTMLButtonElement>('[data-testid="ribbon-collapse"]')?.focus({ preventScroll: true });
+            const replacement = touchMenu.querySelector<HTMLButtonElement>('[data-testid="ribbon-collapse"]');
+            if (expanding || !('ontouchstart' in window)) replacement?.focus({ preventScroll: true });
+            else replacement?.blur();
             updateRibbonLayout();
-            if (expanding && preferredFindFocus) {
-                const label = preferredFindFocus;
+            if (expanding && ribbonMode === 'find') {
                 requestAnimationFrame(() => {
                     if (manuallyHidden || autoHidden || ribbonMode !== 'find') return;
-                    node.querySelector<HTMLTextAreaElement>(`.find-widget textarea.input[aria-label="${label}"]`)?.focus({ preventScroll: true });
+                    touchMenu.querySelector<HTMLTextAreaElement>(`[data-testid="${findLastFocusedField}"]`)?.focus({ preventScroll: true });
                 });
             }
         });
@@ -902,20 +1194,25 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         }, '<path d="M4 6h16M4 12h16M4 18h16"/>', 'more icon-only ribbon-menu');
         more.setAttribute('aria-label', moreExpanded ? 'Close main menu' : 'Main menu');
         more.title = moreExpanded ? 'Close main menu' : 'Main menu';
-        if (ribbonMode === 'find') { /* The native find widget owns its own close and replace controls. */ }
         modeBar.appendChild(collapse);
         touchMenu.append(modeBar, viewport, overflow);
+        if (ribbonMode === 'find') updateFindStatus(findSearchText ? `${currentFindIndex + 1} of ${findMatches.length}` : '');
         modeTabs.scrollLeft = ribbonTabsScrollLeft;
         if (manuallyHidden || autoHidden) viewport.style.height = '0px';
         touchMenu.classList.toggle('find-mode', ribbonMode === 'find');
         touchMenu.classList.toggle('monaco-mobile-dark', node.classList.contains('vs-dark'));
         touchMenu.classList.toggle('monaco-mobile-light', !node.classList.contains('vs-dark'));
         if (activeControl) {
-            const buttons = [...touchMenu.querySelectorAll<HTMLButtonElement>('.monaco-mobile-ribbon-button')];
-            const replacement = (activeControl.testid && buttons.find((button) => button.dataset.testid === activeControl.testid)) ||
-                buttons.find((button) => button.getAttribute('aria-label') === activeControl.label && button.getAttribute('role') === activeControl.role) ||
-                (activeControl.classes.includes('more') ? buttons.find((button) => button.classList.contains('more')) : undefined);
+            const controls = [...touchMenu.querySelectorAll<HTMLElement>('[data-testid]')];
+            const replacement = (activeControl.testid && controls.find((control) => control.dataset.testid === activeControl.testid)) ||
+                [...touchMenu.querySelectorAll<HTMLButtonElement>('.monaco-mobile-ribbon-button')].find((button) =>
+                    button.getAttribute('aria-label') === activeControl.label && button.getAttribute('role') === activeControl.role) ||
+                [...touchMenu.querySelectorAll<HTMLButtonElement>('.monaco-mobile-ribbon-button')].find((button) =>
+                    activeControl.classes.includes('more') && button.classList.contains('more'));
             replacement?.focus({ preventScroll: true });
+            if (replacement instanceof HTMLTextAreaElement && activeControl.selectionStart !== null && activeControl.selectionStart !== undefined) {
+                replacement.setSelectionRange(activeControl.selectionStart, activeControl.selectionEnd ?? activeControl.selectionStart);
+            }
         }
         requestAnimationFrame(() => {
             if (disposed) return;
@@ -1045,11 +1342,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             editor.focus();
             await entry.editorAction.run();
         }
-        if (node.querySelector<HTMLElement>('.find-widget')?.getBoundingClientRect().height) {
-            hideMenu();
-            requestAnimationFrame(() => { menuInteraction = false; });
-            return;
-        }
         if (entry.editorAction?.id === 'editor.action.rename') {
             hideMenu();
             const focusRenameInput = (attempt = 0) => {
@@ -1109,15 +1401,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             event.stopPropagation();
             if (gesture) window.clearTimeout(gesture.timer);
             gesture = null;
-            const input = target instanceof HTMLTextAreaElement &&
-                target.matches('.find-widget textarea.input[aria-label="Find"], .find-widget textarea.input[aria-label="Replace"]')
-                ? target : null;
-            const interactionGeneration = userInteractionGeneration;
-            if (input) requestAnimationFrame(() => {
-                if (!disposed && interactionGeneration === userInteractionGeneration && document.activeElement !== input) {
-                    input.focus({ preventScroll: true });
-                }
-            });
             return;
         }
         const current = gesture;
@@ -1252,11 +1535,37 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         // preference only controls focus changes that happen without a tap.
         hideAutomatically(true);
     };
-    const onSelection = () => {
+    const onSelection = (event: monacoEditor.ICursorSelectionChangedEvent) => {
         const selection = editor.getSelection();
-        if (!selection || selection.isEmpty() || !editor.hasTextFocus()) showHandles(false);
+        // Mirror deliberate user selections into Find. Ignore API/model
+        // selections generated by search navigation and ribbon controls.
+        if (selection && !selection.isEmpty() && (event.source === 'mouse' || event.source === 'keyboard')) {
+            const model = editor.getModel();
+            if (model) {
+                const selectedText = model.getValueInRange(selection);
+                if (selectedText && selectedText !== findSearchText) {
+                    findSearchText = selectedText;
+                    const findInput = touchMenu.querySelector<HTMLTextAreaElement>('[data-testid="find-input"]');
+                    if (findInput) {
+                        findInput.value = selectedText;
+                        const clear = touchMenu.querySelector<HTMLButtonElement>('[data-testid="find-clear"]');
+                        if (clear) clear.hidden = false;
+                    }
+                    if (ribbonMode === 'find') refreshFindMatches();
+                }
+            }
+        }
+        if (!selection || selection.isEmpty() || (ribbonMode === 'find' && !editor.hasTextFocus())) showHandles(false);
         else showHandles(true);
         if (touchMenu.contains(document.activeElement)) autoHidden = false;
+        if (ribbonMode === 'find') {
+            window.cancelAnimationFrame(findSelectionRefreshFrame);
+            findSelectionRefreshFrame = window.requestAnimationFrame(() => {
+                findSelectionRefreshFrame = 0;
+                if (!disposed && ribbonMode === 'find') refreshFindMatches();
+            });
+            return;
+        }
         renderMenu();
         updateRibbonLayout();
     };
@@ -1264,43 +1573,37 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         updateHandles();
         editor.layoutOverlayWidget(ribbonWidget);
         measureRibbonRows();
-        updateFindWidgetDock();
         requestAnimationFrame(() => { if (!disposed) updateHandles(); });
     };
     const onMobileFindKey = (event: KeyboardEvent) => {
         if (event.key === 'Escape' && ribbonMode === 'find') {
-            window.setTimeout(() => {
-                const widget = node.querySelector<HTMLElement>('.find-widget');
-                if (!widget?.getBoundingClientRect().height || widget.getAttribute('aria-hidden') === 'true') {
-                    ribbonMode = 'edit';
-                    renderMenu();
-                    updateRibbonLayout();
-                }
-            }, 0);
+            event.preventDefault();
+            event.stopPropagation();
+            clearFindHighlights();
+            ribbonMode = 'edit';
+            renderMenu();
+            updateRibbonLayout();
+            touchMenu.querySelector<HTMLElement>('[role="tab"][aria-label="Edit"]')?.focus({ preventScroll: true });
             return;
         }
         if (!(event.metaKey || event.ctrlKey)) return;
         const key = event.key.toLocaleLowerCase();
         if (key !== 'f' && key !== 'h') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (ribbonMode !== 'find') seedFindFromSelection();
         ribbonMode = 'find';
         renderMenu();
         updateRibbonLayout();
+        requestAnimationFrame(() => touchMenu.querySelector<HTMLTextAreaElement>(
+            `[data-testid="${key === 'h' ? 'replace-input' : 'find-input'}"]`)?.focus({ preventScroll: true }));
     };
-    const findWidgetObserver = new MutationObserver(() => requestAnimationFrame(() => {
-        if (disposed) return;
-        updateFindWidgetDock();
-        updateRibbonLayout();
-    }));
     const onBlur = () => {
         const generation = ++blurGeneration;
         requestAnimationFrame(() => {
         if (generation !== blurGeneration) return;
         if (menuInteraction || editor.hasTextFocus()) return;
         if (touchMenu.contains(document.activeElement)) return;
-        if (node.querySelector<HTMLElement>('.find-widget:focus-within')) {
-            showHandles(false);
-            return;
-        }
         if (autoHideEnabled) {
             hideAutomatically();
             return;
@@ -1316,9 +1619,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             const active = document.activeElement;
             const editorFocused = node.contains(active) || editor.hasTextFocus();
             const ribbonFocused = touchMenu.contains(active);
-            const findFocused = Boolean(node.querySelector<HTMLElement>('.find-widget:focus-within'));
-            if (editorFocused || ribbonFocused || findFocused) {
-                if (editorFocused && !findFocused) {
+            if (editorFocused || ribbonFocused) {
+                if (editorFocused && !ribbonFocused) {
                     const selection = editor.getSelection();
                     if (selection && !selection.isEmpty()) showHandles(true);
                 }
@@ -1326,7 +1628,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
                 // outside tap must not reopen it; a new pointer interaction
                 // clears outsideDismissed in onRibbonPointerDown.
                 if (autoHidden && outsideDismissed) return;
-                if (autoHidden && !manuallyHidden && (editorFocused || ribbonFocused || findFocused)) {
+                if (autoHidden && !manuallyHidden && (editorFocused || ribbonFocused)) {
                     autoHidden = false;
                     renderMenu();
                     updateRibbonLayout();
@@ -1337,25 +1639,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             hideAutomatically();
         });
     };
-    const onDocumentFocusIn = (event: FocusEvent) => {
-        const target = event.target;
-        if (target instanceof HTMLTextAreaElement && target.closest('.find-widget')) {
-            const label = target.getAttribute('aria-label');
-            if (label === 'Find' || label === 'Replace') {
-                preferredFindFocus = label;
-                findFocusInteractionGeneration = userInteractionGeneration;
-            }
-        } else if (target instanceof HTMLTextAreaElement && target.closest('.monaco-editor') && findFocusInteractionGeneration !== null) {
-            // Returning focus to the editor is an explicit choice. Invalidate
-            // queued Find/layout callbacks so they cannot steal it back.
-            findFocusGeneration++;
-            preferredFindFocus = null;
-            findFocusInteractionGeneration = null;
-        }
-        checkRibbonFocus();
-    };
+    const onDocumentFocusIn = () => checkRibbonFocus();
     const onDocumentFocusOut = () => checkRibbonFocus();
-    const onUserInteraction = () => { userInteractionGeneration++; };
     const onRibbonPointerDown = () => {
         // A ribbon interaction takes focus away from Monaco. Keep the model
         // selection, but never leave its touch handles floating over Find or
@@ -1379,18 +1664,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             updateHandles();
             editor.layoutOverlayWidget(ribbonWidget);
             measureRibbonRows();
-            const previousFindHeight = measuredFindHeight;
-            updateFindWidgetDock();
-            if (ribbonMode === 'find' && previousFindHeight !== measuredFindHeight) updateRibbonLayout();
             requestAnimationFrame(() => {
                 if (disposed) return;
                 updateHandles();
-                if (ribbonMode === 'find' && preferredFindFocus !== null &&
-                    findFocusInteractionGeneration === userInteractionGeneration &&
-                    !manuallyHidden && !autoHidden && !node.querySelector('.find-widget:focus-within')) {
-                    node.querySelector<HTMLTextAreaElement>(`.find-widget textarea.input[aria-label="${preferredFindFocus}"]`)
-                        ?.focus({ preventScroll: true });
-                }
             });
         });
     };
@@ -1411,14 +1687,17 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             if (autoHidden) { autoHidden = false; renderMenu(); updateRibbonLayout(); }
         }),
         editor.onDidLayoutChange(onEditorViewportChange),
-        editor.onDidChangeModel(() => { showHandles(false); hideMenu(); }),
+        editor.onDidChangeModel(() => { showHandles(false); clearFindHighlights(); hideMenu(); }),
         editor.onDidChangeConfiguration((event) => {
             if (internalPaddingChange) return;
             if (!event.hasChanged(contextmenuOption) && !event.hasChanged(paddingOption)) return;
             renderMenu();
             updateRibbonLayout();
         }),
-        editor.onDidChangeModelContent(() => { if (!menuInteraction) hideMenu(); }),
+        editor.onDidChangeModelContent(() => {
+            if (ribbonMode === 'find') refreshFindMatches(currentFindIndex);
+            else if (!menuInteraction) hideMenu();
+        }),
         editor.onDidBlurEditorText(onBlur),
     ];
     node.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
@@ -1430,8 +1709,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     window.addEventListener('pointermove', onPointerMove, { capture: true, passive: false });
     window.addEventListener('pointerup', onPointerUp, true);
     window.addEventListener('pointercancel', onPointerUp, true);
-    document.addEventListener('pointerdown', onUserInteraction, true);
-    document.addEventListener('keydown', onUserInteraction, true);
     document.addEventListener('pointerdown', dismissOutside, true);
     document.addEventListener('focusout', onDocumentFocusOut, true);
     document.addEventListener('blur', onDocumentFocusOut, true);
@@ -1440,7 +1717,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     touchMenu.addEventListener('pointerdown', onRibbonPointerDownCapture, true);
     node.addEventListener('keydown', onMobileFindKey, true);
     editor.addOverlayWidget(ribbonWidget);
-    findWidgetObserver.observe(node, { childList: true, subtree: true });
     renderMenu();
     updateRibbonLayout();
     window.addEventListener('resize', onViewportChange);
@@ -1452,6 +1728,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (disposed) return;
         disposed = true;
         window.clearTimeout(menuTimer);
+        window.cancelAnimationFrame(findSelectionRefreshFrame);
+        window.cancelAnimationFrame(findPanelLayoutFrame);
         if (gesture) window.clearTimeout(gesture.timer);
         window.cancelAnimationFrame(viewportRefreshFrame);
         subscriptions.forEach((subscription) => subscription.dispose());
@@ -1465,15 +1743,12 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         window.removeEventListener('pointerup', onPointerUp, true);
         window.removeEventListener('pointercancel', onPointerUp, true);
         document.removeEventListener('pointerdown', dismissOutside, true);
-        document.removeEventListener('pointerdown', onUserInteraction, true);
-        document.removeEventListener('keydown', onUserInteraction, true);
         document.removeEventListener('focusout', onDocumentFocusOut, true);
         document.removeEventListener('blur', onDocumentFocusOut, true);
         document.removeEventListener('focusin', onDocumentFocusIn, true);
         touchMenu.removeEventListener('focusout', onDocumentFocusOut);
         touchMenu.removeEventListener('pointerdown', onRibbonPointerDownCapture, true);
         node.removeEventListener('keydown', onMobileFindKey, true);
-        findWidgetObserver.disconnect();
         window.removeEventListener('resize', onViewportChange);
         window.removeEventListener('scroll', onViewportChange, true);
         handleLayoutMutationObserver.disconnect();
@@ -1481,12 +1756,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         window.visualViewport?.removeEventListener('resize', onViewportChange);
         window.visualViewport?.removeEventListener('scroll', onViewportChange);
         editor.removeOverlayWidget(ribbonWidget);
-        ribbonHost.classList.remove('monaco-mobile-ribbon-find');
         ribbonHost.classList.remove('monaco-mobile-ribbon-compact');
-        node.style.removeProperty('--monaco-mobile-find-top');
         if (updateOptionsDescriptor) Object.defineProperty(editor, 'updateOptions', updateOptionsDescriptor);
         else delete (editor as Partial<Editor>).updateOptions;
-        originalUpdateOptions({ padding: basePadding, contextmenu: baseContextMenu, find: baseFindOptions });
+        originalUpdateOptions({ padding: basePadding, contextmenu: baseContextMenu });
         touchMenu.remove();
         handles.start.remove();
         handles.end.remove();
@@ -1501,12 +1774,18 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             if (mode === 'before' || mode === 'after') selectionEdge = mode;
             else if (mode === 'select') selectionEdge = 'before';
             ribbonMode = mode === 'before' || mode === 'after' ? 'select' : mode;
+            if (ribbonMode === 'find') seedFindFromSelection();
+            else clearFindHighlights();
             autoHidden = false;
             moreExpanded = false;
             renderMenu();
             updateRibbonLayout();
             if (autoHideEnabled && !editor.hasTextFocus()) {
                 touchMenu.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+            }
+            if (ribbonMode === 'find') {
+                refreshFindMatches();
+                requestAnimationFrame(() => touchMenu.querySelector<HTMLTextAreaElement>('[data-testid="find-input"]')?.focus({ preventScroll: true }));
             }
         },
     };

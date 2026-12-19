@@ -340,10 +340,10 @@ test('collapsed ribbon does not reserve editor space, keeps one stable expand ta
   expect(Math.abs(expanded.button.top + expanded.button.height / 2 - (collapsed.button.top + collapsed.button.height / 2)), JSON.stringify({ collapsed, expanded })).toBeLessThan(3);
 
   await page.getByRole('tab', { name: 'Find' }).tap();
-  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
   await page.getByRole('tab', { name: 'Blocks' }).tap();
-  await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
-  await expect(ribbon).not.toHaveClass(/monaco-mobile-ribbon-find/);
+  await expect(page.locator('[data-testid="find-panel"]')).toHaveCount(0);
+  await expect(ribbon).not.toHaveClass(/find-mode/);
   await expect(editor).toBeVisible();
 });
 
@@ -368,7 +368,7 @@ test('Find opens replace mode, Tools owns icon-backed Monaco actions, and the me
   }
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Find' }).tap();
-  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"] .find-close')).toHaveCount(0);
 });
 
@@ -408,7 +408,7 @@ test('selection handles follow editor focus while the selected range persists', 
   const handles = page.locator('[data-testid^="touch-selection-handle-"]');
   await expect(handles).toHaveCount(2);
   await page.getByRole('tab', { name: 'Find' }).tap();
-  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
   await expect(handles).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
   await page.evaluate(() => window.demoEditor.focus());
@@ -525,19 +525,18 @@ test('Find docks below the ribbon without clearing a selected range', async ({ p
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await page.getByRole('tab', { name: 'Find' }).tap();
-  const widget = page.locator('#editor .find-widget');
+  const widget = page.locator('[data-testid="find-panel"]');
   await expect(widget).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   const docked = await page.evaluate(() => {
     const ribbon = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
-    const widget = document.querySelector<HTMLElement>('#editor .find-widget')!;
+    const widget = document.querySelector<HTMLElement>('[data-testid="find-panel"]')!;
     return { top: widget.getBoundingClientRect().top, bottom: ribbon.getBoundingClientRect().bottom,
-      position: getComputedStyle(widget).position, cssTop: getComputedStyle(widget).top,
-      cssVar: getComputedStyle(document.querySelector<HTMLElement>('#editor .monaco-editor')!).getPropertyValue('--monaco-mobile-find-top'),
-      inEditor: document.querySelector<HTMLElement>('#editor .monaco-editor')!.contains(widget),
+      position: getComputedStyle(widget).position, inRibbon: ribbon.contains(widget),
       editorClass: document.querySelector<HTMLElement>('#editor .monaco-editor')!.className };
   });
-  expect(docked.top, JSON.stringify(docked)).toBeGreaterThanOrEqual(docked.bottom - 2);
+  expect(docked.position, JSON.stringify(docked)).toBe('static');
+  expect(docked.inRibbon, JSON.stringify(docked)).toBe(true);
   await expect(page.locator('[data-testid^="touch-selection-handle-"]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
 });
@@ -733,13 +732,12 @@ test('ribbon auto-hide keeps focused controls visible and manual collapse revers
   await expect(autoHide).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
-  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
-  await expect(page.locator('#editor .find-widget .button.codicon-widget-close')).toBeHidden();
-  const findInput = page.locator('#editor .find-widget textarea.input').first();
-  const replaceInput = page.locator('#editor .find-widget textarea.input[aria-label="Replace"]');
+  const findInput = page.locator('[data-testid="find-input"]');
+  const replaceInput = page.locator('[data-testid="replace-input"]');
   await expect(replaceInput).toBeVisible();
-  await expect(replaceInput).toBeFocused();
+  await expect(findInput).toBeFocused();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
   await expect(findInput).toBeVisible();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
@@ -846,23 +844,24 @@ test('latest mobile regression checklist: outside taps, touch scroll, compact an
   await (await bringRibbonCommandIntoViewport(page, 'Main menu')).tap();
   await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('tab', { name: 'Find' }).tap();
-  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
   const findLayout = await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
-    const widget = document.querySelector<HTMLElement>('#editor .find-widget')!;
+    const widget = document.querySelector<HTMLElement>('[data-testid="find-panel"]')!;
     const padding = window.demoEditor.getRawOptions().padding!.top;
     return { widgetHeight: widget.getBoundingClientRect().height, padding,
       widgetTop: widget.getBoundingClientRect().top,
       ribbon: root.getBoundingClientRect().toJSON(),
       viewportHeight: root.querySelector<HTMLElement>('[data-testid="ribbon-viewport"]')!.getBoundingClientRect().height };
   });
-  expect(findLayout.widgetTop, JSON.stringify(findLayout)).toBeGreaterThanOrEqual(findLayout.ribbon.bottom - 1);
-  expect(findLayout.widgetTop - findLayout.ribbon.bottom).toBeLessThanOrEqual(8);
-  expect(findLayout.viewportHeight).toBeLessThanOrEqual(45);
+  expect(findLayout.widgetTop, JSON.stringify(findLayout)).toBeGreaterThanOrEqual(findLayout.ribbon.top);
+  expect(findLayout.widgetTop + findLayout.widgetHeight, JSON.stringify(findLayout)).toBeLessThanOrEqual(findLayout.ribbon.bottom);
+  expect(findLayout.viewportHeight).toBeGreaterThan(45);
   expect(findLayout.padding).toBeLessThan(findLayout.widgetHeight + findLayout.ribbon.height + 28);
   await saveRibbonScreenshot(page, testInfo, 'find-widget-docked.png');
   await page.keyboard.press('Escape');
-  await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('[data-testid="find-panel"]')).toHaveCount(0);
+  await waitForRibbonLayout(page);
   const restoredPadding = await page.evaluate(() => ({
     padding: window.demoEditor.getRawOptions().padding!.top,
     ribbonHeight: document.querySelector('[data-testid="touch-editing-ribbon"]')!.getBoundingClientRect().height,
@@ -970,10 +969,10 @@ test.skip('mobile ribbon walkthrough keeps the entire ribbon to two rows', async
   await assertAtMostTwoCommandRows('Edit');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-edit.png');
   await page.getByRole('tab', { name: 'Find' }).tap();
-  await expect(page.locator('#editor .find-widget')).toBeVisible();
+  await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
   await assertAtMostTwoCommandRows('Find');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-find.png');
-  await expect(page.locator('#editor .find-widget textarea.input[aria-label="Replace"]')).toBeVisible();
+  await expect(page.locator('[data-testid="replace-input"]')).toBeVisible();
   await assertAtMostTwoCommandRows('Replace');
   await saveRibbonScreenshot(page, testInfo, 'walkthrough-replace.png');
   await page.keyboard.press('Escape');
@@ -1119,10 +1118,11 @@ test('continuous mobile session keeps compact hit target and Find focus through 
       });
       expect(hit, `touch center for ${label} tab must hit the tab`).toBe(true);
       await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
     };
     const tapInput = async (label: string) => {
       history.push(`input:${label}`);
-      const input = page.locator(`#editor .find-widget textarea.input[aria-label="${label}"]`).first();
+      const input = page.locator(`[data-testid="${label === 'Find' ? 'find-input' : 'replace-input'}"]`).first();
       await expect(input).toBeVisible();
       const bounds = await input.boundingBox();
       if (!bounds) throw new Error(`Missing visible bounds for ${label} input`);
@@ -1146,7 +1146,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     history.push('start:editor-session');
     await expect(page.locator('.monaco-editor')).toBeVisible();
     await touchTab('Find');
-    const findInput = page.locator('#editor .find-widget textarea.input[aria-label="Find"]').first();
+    const findInput = page.locator('[data-testid="find-input"]').first();
     await expect(findInput).toBeVisible();
     await tapInput('Find');
     await page.keyboard.press('Control+A');
@@ -1157,7 +1157,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await page.waitForTimeout(100);
     await snapshotFocus('Find');
 
-    const replaceInput = page.locator('#editor .find-widget textarea.input[aria-label="Replace"]').first();
+    const replaceInput = page.locator('[data-testid="replace-input"]').first();
     await tapInput('Replace');
     await page.keyboard.press('Control+A');
     await page.keyboard.press('Backspace');
@@ -1193,7 +1193,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
 
     history.push('close:find-from-replace');
     await page.keyboard.press('Escape');
-    await expect(page.locator('#editor .find-widget')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('[data-testid="find-panel"]')).toHaveCount(0);
     await touchTab('Edit');
     await touchButton('Main menu');
     await saveRibbonScreenshot(page, testInfo, 'continuous-overflow-open.png');
@@ -1214,7 +1214,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
 
     history.push('select-all:visible-controls');
     await touchTab('Select');
-    await touchButton('Select All');
+    await touchButton('Select all');
     const fullSelection = await page.evaluate(() => window.demoEditor.getSelection());
     expect(fullSelection?.startLineNumber).toBe(1);
     expect(fullSelection?.startColumn).toBe(1);
@@ -1355,32 +1355,31 @@ test('tab scrolling stays on Tools when the ribbon rerenders', async ({ page }) 
     .toBeGreaterThanOrEqual(state.scrollLeft - 1);
 });
 
-test('Find/Replace has no extra vertical box below its controls', async ({ page }) => {
+test('Find/Replace is contained in the ribbon command area without a floating overlay', async ({ page }) => {
   await page.goto(demoUrl);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => { document.querySelector<HTMLElement>('#editor')!.style.width = '100%'; window.demoEditor.layout(); });
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('tab', { name: 'Find' }).tap();
-  const geometry = await page.locator('#editor .find-widget').evaluate((widget) => {
-    const bounds = widget.getBoundingClientRect();
-    const firstLine = document.querySelector<HTMLElement>('#editor .view-line');
-    const parts = [...widget.querySelectorAll<HTMLElement>('.find-part, .replace-part')]
-      .filter((part) => part.getBoundingClientRect().height > 0)
-      .map((part) => part.getBoundingClientRect());
-    return {
-      bottomGap: bounds.bottom - Math.max(...parts.map((part) => part.bottom)),
-      editorGap: firstLine ? firstLine.getBoundingClientRect().top - bounds.bottom : Number.POSITIVE_INFINITY,
-      height: bounds.height,
-    };
+  const geometry = await page.locator('[data-testid="find-panel"]').evaluate((panel) => {
+    const bounds = panel.getBoundingClientRect();
+    const viewport = panel.closest<HTMLElement>('[data-testid="ribbon-viewport"]')!;
+    const ribbon = panel.closest<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
+    return { position: getComputedStyle(panel).position, bounds: bounds.toJSON(),
+      viewport: viewport.getBoundingClientRect().toJSON(), ribbon: ribbon.getBoundingClientRect().toJSON(),
+      inCommands: panel.closest('.monaco-mobile-ribbon-commands') !== null };
   });
-  expect(geometry.bottomGap).toBeLessThanOrEqual(2);
-  expect(geometry.editorGap).toBeLessThanOrEqual(12);
+  expect(geometry.position).toBe('static');
+  expect(geometry.inCommands).toBe(true);
+  expect(geometry.bounds.top).toBeGreaterThanOrEqual(geometry.viewport.top);
+  expect(geometry.bounds.bottom).toBeLessThanOrEqual(geometry.viewport.bottom);
+  expect(geometry.ribbon.height).toBeGreaterThan(80);
 });
 
 test('collapsing from Find removes Monaco Find spacing and preserves both fields across repeat cycles', async ({ page }) => {
   await page.goto(demoUrl);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
-  const widget = page.locator('#editor .find-widget');
+  const widget = page.locator('[data-testid="find-panel"]');
   const lineTop = () => page.evaluate(() => {
     const editor = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
     const line = editor.querySelector<HTMLElement>('.view-lines .view-line')!;
@@ -1400,7 +1399,7 @@ test('collapsing from Find removes Monaco Find spacing and preserves both fields
     await expect(ribbon).toHaveAttribute('data-manually-hidden', 'true');
     await expect.poll(lineTop).toBeCloseTo(baseline, 1);
     await expect.poll(() => page.evaluate(() => window.demoEditor.getRawOptions().padding?.top ?? 0)).toBe(0);
-    await expect.poll(() => widget.evaluate((element) => getComputedStyle(element).visibility)).toBe('hidden');
+    await expect(widget).toBeHidden();
     await ribbon.locator('[data-testid="ribbon-collapse"]').tap();
     await expect(ribbon).toHaveAttribute('data-manually-hidden', 'false');
     await expect(widget.locator('textarea.input[aria-label="Find"]')).toHaveValue('greet');
@@ -1408,13 +1407,13 @@ test('collapsing from Find removes Monaco Find spacing and preserves both fields
   }
 });
 
-test('Find/Replace opens side by side in landscape and returns to stacked fields in portrait', async ({ page }) => {
+test('Find and Replace inputs stay the same width on wide landscape screens', async ({ page }) => {
   await page.goto(demoUrl);
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
-  const widget = page.locator('#editor .find-widget');
+  const widget = page.locator('[data-testid="find-panel"]');
   const layout = () => page.evaluate(() => {
-    const find = document.querySelector<HTMLElement>('#editor .find-widget > .find-part')!.getBoundingClientRect();
-    const replace = document.querySelector<HTMLElement>('#editor .find-widget > .replace-part')!.getBoundingClientRect();
+    const find = document.querySelector<HTMLElement>('[data-testid="find-input"]')!.getBoundingClientRect();
+    const replace = document.querySelector<HTMLElement>('[data-testid="replace-input"]')!.getBoundingClientRect();
     return { find: { x: find.x, y: find.y, right: find.right, bottom: find.bottom },
       replace: { x: replace.x, y: replace.y, right: replace.right, bottom: replace.bottom } };
   });
@@ -1422,21 +1421,23 @@ test('Find/Replace opens side by side in landscape and returns to stacked fields
   await page.evaluate(() => window.demoEditor.layout());
   await dispatchContextMenuAtCaret(page);
   await page.getByRole('tab', { name: 'Find' }).tap();
-  await expect(widget.locator('textarea.input[aria-label="Find"]')).toBeVisible();
-  await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeVisible();
+  await expect(widget.locator('[data-testid="find-input"]')).toBeVisible();
+  await expect(widget.locator('[data-testid="find-replace-row"]')).toBeHidden();
+  await widget.locator('[data-testid="find-input"]').fill('greet');
+  await expect(widget.locator('[data-testid="replace-input"]')).toBeVisible();
   await expect.poll(async () => {
     const bounds = await layout();
-    return Math.abs(bounds.find.y - bounds.replace.y);
-  }).toBeLessThan(3);
+    return Math.abs(bounds.find.right - bounds.find.x - (bounds.replace.right - bounds.replace.x));
+  }).toBeLessThan(2);
   let bounds = await layout();
-  expect(bounds.find.right).toBeLessThanOrEqual(bounds.replace.x + 2);
+  expect(bounds.replace.y).toBeGreaterThan(bounds.find.bottom);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.demoEditor.layout());
   await expect.poll(async () => {
     const current = await layout();
-    return current.replace.y - current.find.y;
-  }).toBeGreaterThan(20);
+    return current.replace.y - current.find.bottom;
+  }).toBeGreaterThan(0);
   bounds = await layout();
   expect(bounds.find.x).toBeCloseTo(bounds.replace.x, 0);
 
@@ -1444,8 +1445,8 @@ test('Find/Replace opens side by side in landscape and returns to stacked fields
   await page.evaluate(() => window.demoEditor.layout());
   await expect.poll(async () => {
     const current = await layout();
-    return Math.abs(current.find.y - current.replace.y);
-  }).toBeLessThan(3);
+    return Math.abs(current.find.right - current.find.x - (current.replace.right - current.replace.x));
+  }).toBeLessThan(2);
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
 });
 
@@ -1481,42 +1482,39 @@ test('issue 7 Find/Replace geometry and focus survive the mobile viewport matrix
     await page.evaluate(() => { document.querySelector<HTMLElement>('#editor')!.style.width = '100%'; window.demoEditor.layout(); });
     await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
     await page.getByRole('tab', { name: 'Find' }).tap();
-    const widget = page.locator('#editor .find-widget');
-    const findInput = widget.locator('textarea.input[aria-label="Find"]');
-    const replaceInput = widget.locator('textarea.input[aria-label="Replace"]');
-    await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeFocused();
-    await expect(replaceInput).toBeVisible();
-    await widget.getByRole('button', { name: 'Toggle Replace' }).tap();
-    await expect(replaceInput).toBeHidden();
+    const widget = page.locator('[data-testid="find-panel"]');
+    const findInput = widget.locator('[data-testid="find-input"]');
+    const replaceInput = widget.locator('[data-testid="replace-input"]');
+    await expect(findInput).toBeFocused();
+    await expect(widget.locator('[data-testid="find-replace-row"]')).toBeVisible();
     const findOnly = await widget.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
-      const find = element.querySelector<HTMLElement>('.find-part')!.getBoundingClientRect();
+      const find = element.querySelector<HTMLElement>('[data-testid="find-input"]')!.getBoundingClientRect();
       return { bounds: bounds.toJSON(), find: find.toJSON() };
     });
     expect(findOnly.find.top - findOnly.bounds.top).toBeLessThanOrEqual(8);
-    expect(findOnly.bounds.bottom - findOnly.find.bottom).toBeLessThanOrEqual(8);
-
-    await widget.getByRole('button', { name: 'Toggle Replace' }).tap();
-    await expect(replaceInput).toBeVisible();
+    expect(findOnly.find.bottom).toBeLessThan(findOnly.bounds.bottom);
     await findInput.tap();
     await expect(findInput).toBeFocused();
     await findInput.fill('greet');
     await expect(findInput).toHaveValue('greet');
-    await expect(widget.locator('.matchesCount')).toContainText('of');
+    await expect(replaceInput).toBeVisible();
+    await expect(widget.locator('[data-testid="find-status"]')).toContainText('of');
     await expect(replaceInput).toBeVisible();
     await replaceInput.fill('hello');
     await expect(replaceInput).toHaveValue('hello');
     const expanded = await widget.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
-      const parts = [...element.querySelectorAll<HTMLElement>('.find-part, .replace-part')]
+      const parts = [...element.querySelectorAll<HTMLElement>('[data-testid="find-input"], [data-testid="replace-input"]')]
         .filter((part) => part.getBoundingClientRect().height > 0)
         .map((part) => part.getBoundingClientRect().toJSON());
-      const buttons = [...element.querySelectorAll<HTMLElement>('.button')]
+      const buttons = [...element.querySelectorAll<HTMLElement>('button')]
         .map((button) => button.getBoundingClientRect().toJSON())
         .filter((button) => button.width > 0 && button.height > 0);
       return { bounds: bounds.toJSON(), parts, buttons };
     });
     expect(expanded.parts.length).toBe(2);
+    if (width <= 500) expect(expanded.bounds.height).toBeLessThanOrEqual(100);
     for (const part of expanded.parts) {
       expect(part.left).toBeGreaterThanOrEqual(expanded.bounds.left);
       expect(part.right).toBeLessThanOrEqual(expanded.bounds.right);
@@ -1527,16 +1525,14 @@ test('issue 7 Find/Replace geometry and focus survive the mobile viewport matrix
       expect(button.width).toBeGreaterThanOrEqual(24);
       expect(button.height).toBeGreaterThanOrEqual(24);
     }
-    if (width <= 430) expect(expanded.parts[1].top).toBeGreaterThan(expanded.parts[0].bottom - 2);
-    else expect(Math.abs(expanded.parts[1].top - expanded.parts[0].top)).toBeLessThanOrEqual(8);
+    expect(expanded.parts[1].top).toBeGreaterThan(expanded.parts[0].bottom - 2);
+    if (width >= 700) expect(Math.abs(expanded.parts[1].width - expanded.parts[0].width)).toBeLessThanOrEqual(2);
     await replaceInput.tap();
     await page.setViewportSize({ width: height, height: width });
     await expect(replaceInput).toBeFocused();
     await expect(replaceInput).toHaveValue('hello');
-    await page.locator('#editor .find-widget .button[aria-label="Toggle Replace"]').tap();
-    await expect(replaceInput).toBeHidden();
     await page.keyboard.press('Escape');
-    await expect(widget).toHaveAttribute('aria-hidden', 'true');
+    await expect(widget).toHaveCount(0);
   }
 });
 
@@ -2072,37 +2068,97 @@ test('Blocks formats selected lines with model indentation and wraps partial lin
   await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toBe('before {call()} after');
 });
 
-test('Find keyboard shortcut and ribbon controls share Monaco search, Replace All, and undo', async ({ page }) => {
+test('Find keyboard shortcut opens ribbon-native search, replace-all, and undo controls', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.evaluate(() => window.demoEditor.focus());
   await page.keyboard.press('Control+f');
-  const widget = page.locator('#editor .find-widget');
+  const widget = page.locator('[data-testid="find-panel"]');
   await expect(widget).toBeVisible();
-  await expect(widget.locator('input, textarea').first()).toBeFocused();
+  await expect(widget.locator('[data-testid="find-input"]')).toBeFocused();
   await expect(page.getByRole('tab', { name: 'Find' })).toHaveAttribute('aria-selected', 'true');
-  await expect(widget.locator('input, textarea').first()).toHaveValue('greet');
+  await expect(widget.locator('[data-testid="find-input"]')).toHaveValue('greet');
+  const replaceOne = widget.locator('[data-testid="find-replace-one"]');
+  const replaceAll = widget.locator('[data-testid="find-replace-all"]');
+  const findInput = widget.locator('[data-testid="find-input"]');
+  await findInput.fill('greet');
+  await expect.poll(async () => Number((await widget.locator('[data-testid="find-status"]').textContent())?.split(' of ')[1]))
+    .toBeGreaterThan(1);
+  await expect(widget.locator('[data-testid="find-previous"]')).toBeVisible();
+  await expect(widget.locator('[data-testid="find-next"]')).toBeVisible();
+  const matchedRibbonInset = await page.evaluate(() => window.demoEditor.getOption(window.demoMonaco.editor.EditorOption.padding).top);
+  await findInput.fill('');
+  await expect(widget.locator('[data-testid="find-replace-row"]')).toBeHidden();
+  await expect(widget.locator('[data-testid="find-previous"]')).toBeHidden();
+  await expect(widget.locator('[data-testid="find-next"]')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.demoEditor.getOption(window.demoMonaco.editor.EditorOption.padding).top))
+    .toBeLessThan(matchedRibbonInset - 20);
+  await findInput.fill('greet');
+  await expect(widget.locator('[data-testid="find-replace-row"]')).toBeVisible();
+  await expect(replaceOne.locator('svg')).toHaveCount(1);
+  await expect(replaceAll.locator('svg')).toHaveCount(1);
+  await expect(replaceOne.locator('.find-count-badge')).toHaveText('1');
+  const initialMatchCount = Number((await widget.locator('[data-testid="find-status"]').textContent())?.split(' of ')[1]);
+  await expect(replaceAll.locator('.find-count-badge')).toHaveText(String(initialMatchCount));
+  await expect(replaceAll).toBeVisible();
+  await widget.locator('[data-testid="find-input"]').fill('Hello,');
+  await expect(widget.locator('[data-testid="find-status"]')).toHaveText('1 of 1');
+  await expect(replaceOne.locator('.find-count-badge')).toHaveText('1');
+  await expect(replaceAll).toBeHidden();
+  await widget.locator('[data-testid="find-input"]').fill('no-such-match');
+  await expect(replaceOne.locator('.find-count-badge')).toHaveText('0');
+  await expect(replaceAll.locator('.find-count-badge')).toHaveText('0');
+  await expect(replaceAll).toBeHidden();
+  await expect(widget.locator('[data-testid="find-replace-row"]')).toBeHidden();
+  await expect(widget.locator('[data-testid="find-previous"]')).toBeHidden();
+  await expect(widget.locator('[data-testid="find-next"]')).toBeHidden();
+  await expect.poll(() => widget.evaluate((element) => element.getBoundingClientRect().height))
+    .toBeLessThanOrEqual(52);
+  await expect(replaceOne).toBeDisabled();
+  await expect(widget.locator('[data-testid="find-status"]')).not.toHaveText('Enter text to find');
   await page.keyboard.press('Escape');
-  await expect(widget).toHaveAttribute('aria-hidden', 'true');
+  await expect(widget).toHaveCount(0);
+
+  await page.evaluate(() => window.demoEditor.setSelection({
+    startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 14,
+  }));
 
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(widget).toBeVisible();
-  await widget.locator('textarea.input[aria-label="Replace"]').tap();
-  await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeFocused();
+  await expect(widget.locator('[data-testid="find-input"]')).toHaveValue('Greeting');
+  await page.evaluate(() => window.demoEditor.setSelection({
+    startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 5,
+  }, 'mouse'));
+  await expect(widget.locator('[data-testid="find-input"]')).toHaveValue('type');
+  await page.evaluate(() => window.demoEditor.setSelection({
+    startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 14,
+  }, 'mouse'));
+  await expect(widget.locator('[data-testid="find-input"]')).toHaveValue('Greeting');
+  await widget.locator('[data-testid="find-input"]').fill('greet');
+  await widget.locator('[data-testid="replace-input"]').tap();
+  await expect(widget.locator('[data-testid="replace-input"]')).toBeFocused();
   await expect(widget.locator('.matchesCount')).toContainText('of');
-  await expect(widget.locator('input, textarea').first()).toHaveValue('greet');
-  await expect(widget.getByRole('checkbox', { name: /Use Regular Expression/ })).toBeVisible();
-  await expect(widget.getByRole('checkbox', { name: /Match Whole Word/ })).toBeVisible();
-  await expect(widget.getByRole('checkbox', { name: /Match Case/ })).toBeVisible();
-  await expect(widget.getByRole('checkbox', { name: /Find in Selection/ })).toBeVisible();
+  await expect(widget.locator('[data-testid="find-input"]')).toHaveValue('greet');
+  await expect(widget.getByRole('button', { name: 'Use regular expression' })).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Match whole word' })).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Match case' })).toBeVisible();
   await expect(widget.getByRole('button', { name: 'Previous Match' })).toBeVisible();
   await expect(widget.getByRole('button', { name: 'Next Match' })).toBeVisible();
   await expect(widget.locator('.matchesCount')).toContainText('of');
-  await widget.getByRole('checkbox', { name: /Use Regular Expression/ }).tap();
-  await expect(widget.getByRole('checkbox', { name: /Use Regular Expression/ })).toHaveAttribute('aria-checked', 'true');
-  await widget.getByRole('checkbox', { name: /Use Regular Expression/ }).tap();
-  await widget.locator('input, textarea').nth(1).fill('hello');
-  await widget.getByRole('button', { name: /Replace All/ }).tap();
+  await widget.locator('[data-testid="find-regex"]').tap();
+  await expect(widget.locator('[data-testid="find-regex"]')).toHaveAttribute('aria-pressed', 'true');
+  await widget.locator('[data-testid="find-regex"]').tap();
+  await widget.locator('[data-testid="replace-input"]').fill('hello');
+  const matchCount = Number((await widget.locator('[data-testid="find-status"]').textContent())?.split(' of ')[1]);
+  await expect(replaceOne.locator('.find-count-badge')).toHaveText('1');
+  await expect(replaceAll.locator('.find-count-badge')).toHaveText(String(matchCount));
+  if (matchCount > 1) {
+    await replaceOne.tap();
+    await expect.poll(async () => Number((await widget.locator('[data-testid="find-status"]').textContent())?.split(' of ')[1]))
+      .toBe(matchCount - 1);
+    await expect(replaceAll.locator('.find-count-badge')).toHaveText(String(matchCount - 1));
+  }
+  await replaceAll.tap();
   await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).not.toContain('greet');
   await page.getByRole('tab', { name: 'Edit' }).tap();
   await page.getByRole('button', { name: 'Undo', exact: true }).tap();
@@ -2110,8 +2166,46 @@ test('Find keyboard shortcut and ribbon controls share Monaco search, Replace Al
   await page.keyboard.press('Control+f');
   await expect(widget).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(widget).toHaveAttribute('aria-hidden', 'true');
+  await expect(widget).toHaveCount(0);
   await expect.poll(() => page.getByRole('tab', { name: 'Edit' }).getAttribute('aria-selected')).toBe('true');
+});
+
+test('Find and Replace fields clear their text and restore separate recent histories', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  const find = page.locator('[data-testid="find-input"]');
+  const replace = page.locator('[data-testid="replace-input"]');
+  await find.fill('Greeting');
+  await find.press('Enter');
+  await find.fill('greet');
+  await find.press('Alt+ArrowDown');
+  const findHistory = page.getByRole('menu', { name: 'Find history' });
+  await expect(findHistory.getByRole('menuitem', { name: 'Use find text Greeting' })).toBeVisible();
+  await findHistory.getByRole('menuitem', { name: 'Use find text Greeting' }).click();
+  await expect(find).toHaveValue('Greeting');
+  const clearFind = page.getByRole('button', { name: 'Clear Find' });
+  await expect(clearFind).toBeVisible();
+  await clearFind.click();
+  await expect(find).toHaveValue('');
+  await expect(clearFind).toBeHidden();
+  await expect(page.locator('[data-testid="find-replace-row"]')).toBeHidden();
+
+  await find.fill('greet');
+  await expect(page.locator('[data-testid="find-replace-row"]')).toBeVisible();
+  await replace.fill('hello');
+  await find.focus();
+  await replace.fill('world');
+  await replace.dispatchEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+  const replaceHistory = page.getByRole('menu', { name: 'Replace history' });
+  await expect(replaceHistory.getByRole('menuitem', { name: 'Use replace text hello' })).toBeVisible();
+  await replaceHistory.getByRole('menuitem', { name: 'Use replace text hello' }).click();
+  await expect(replace).toHaveValue('hello');
+  const clearReplace = page.getByRole('button', { name: 'Clear Replace' });
+  await expect(clearReplace).toBeVisible();
+  await clearReplace.click();
+  await expect(replace).toHaveValue('');
+  await expect(clearReplace).toBeHidden();
 });
 
 test('read-only editors keep search while preventing ribbon edits and replacement', async ({ page }) => {
@@ -2126,8 +2220,8 @@ test('read-only editors keep search while preventing ribbon edits and replacemen
   await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.getByRole('button', { name: 'Replace', exact: true })).toHaveCount(0);
-  await expect(page.locator('#editor .find-widget')).toBeVisible();
-  const widget = page.locator('#editor .find-widget');
+  await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
+  const widget = page.locator('[data-testid="find-panel"]');
   await expect(widget).toBeVisible();
   await expect(widget.locator('input, textarea').first()).toHaveValue('greet');
   expect(await page.evaluate(() => window.demoEditor.getValue())).toContain('greet');
