@@ -4,7 +4,7 @@ const demoUrl = process.env.MONACO_MOBILE_DEMO_URL ?? 'http://127.0.0.1:4179/';
 
 test('showcase tabs load their editor examples and both themes are available', async ({ page }) => {
   await page.goto(demoUrl);
-  await expect(page.getByRole('heading', { name: /compact mobile ribbon for Monaco Editor/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Edit Monaco code on your phone/i })).toBeVisible();
   const editorCard = page.locator('[data-editor-card]');
   await expect(editorCard).toBeVisible();
   await expect(page.locator('#editor .monaco-editor')).toBeVisible();
@@ -45,4 +45,17 @@ test('showcase tabs load their editor examples and both themes are available', a
   await expect(page.locator('html')).toHaveAttribute('data-theme', initialTheme!);
   await expect(selectionShot).toHaveAttribute('src', lightSelectionSrc!);
   await expect(editorCard).toBeVisible();
+});
+
+test('Monaco mode switch detaches and restores controls without replacing the document', async ({ page }) => {
+  await page.goto(demoUrl);
+  const editorIdentity = await page.evaluate(() => window.demoEditor);
+  const toggle = page.getByRole('checkbox', { name: 'Monaco / Monaco Mobile' });
+  for (let index = 0; index < 5; index++) {
+    await toggle.tap();
+    if (index % 2 === 0) await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toHaveCount(0);
+    else await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+    expect(await page.evaluate(() => window.demoEditor)).toBe(editorIdentity);
+    await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toContain('greet');
+  }
 });

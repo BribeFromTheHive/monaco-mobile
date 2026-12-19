@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 
 const demoUrl = process.env.MONACO_MOBILE_DEMO_URL ?? 'http://127.0.0.1:4179/';
 
@@ -394,7 +394,7 @@ test('outside taps collapse the ribbon without clearing selection in either auto
     const autoHide = page.getByRole('button', { name: 'Auto-hide ribbon' });
     if ((await autoHide.getAttribute('aria-pressed')) !== String(enabled)) await autoHide.tap();
     await page.getByRole('button', { name: 'Close main menu' }).tap();
-    const outside = await page.locator('header h1').boundingBox();
+    const outside = await page.locator('#page-title').boundingBox();
     if (!outside) throw new Error('Missing outside tap target.');
     await page.touchscreen.tap(outside.x + outside.width / 2, outside.y + outside.height / 2);
     await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
@@ -440,7 +440,7 @@ test('selection command scroll position survives a command rerender', async ({ p
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   const viewport = page.locator('[data-testid="ribbon-viewport"]');
   await setSelectEdge(page, 'after');
-  await expect(page.getByRole('button', { name: 'Word −' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Word âˆ’' })).toBeVisible();
   await viewport.evaluate((element) => { element.scrollLeft = element.scrollWidth; element.dispatchEvent(new Event('scroll', { bubbles: true })); });
   const before = await viewport.evaluate((element) => element.scrollLeft);
   await page.getByRole('button', { name: 'Select All', exact: true }).tap();
@@ -608,7 +608,7 @@ test('Select ribbon switches independent edges and applies character and word ch
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(7);
   expect(selection?.endColumn).toBe(23);
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(7);
   expect(selection?.endColumn).toBe(14);
@@ -616,7 +616,7 @@ test('Select ribbon switches independent edges and applies character and word ch
   selection = await page.evaluate(() => window.demoEditor.getSelection());
   expect(selection?.startColumn).toBe(7);
   expect(selection?.endColumn).toBe(22);
-  const wordMinus = page.getByRole('button', { name: 'Word −' });
+  const wordMinus = page.getByRole('button', { name: 'Word âˆ’' });
   const wordPlus = page.getByRole('button', { name: 'Word +' });
   const [minusWidth, plusWidth] = await Promise.all([
     wordMinus.evaluate((button) => button.getBoundingClientRect().width),
@@ -627,14 +627,14 @@ test('Select ribbon switches independent edges and applies character and word ch
 
   await (await bringRibbonCommandIntoViewport(page, 'Move left')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 21 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 7, endColumn: 14 });
   await (await bringRibbonCommandIntoViewport(page, 'Word +')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ endColumn: 22 });
   await setSelectEdge(page, 'before');
   await (await bringRibbonCommandIntoViewport(page, 'Move left')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startColumn: 6, endColumn: 22 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
   const beforeExpanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(beforeExpanded?.startColumn).toBeLessThan(6);
   expect(beforeExpanded?.endColumn).toBe(22);
@@ -648,7 +648,7 @@ test('shrinking either selection edge clamps at the opposite endpoint', async ({
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 8);
   await setSelectEdge(page, 'after');
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
   expect(await page.evaluate(() => ({ selection: window.demoEditor.getSelection()?.isEmpty(), column: window.demoEditor.getPosition()?.column })))
     .toEqual({ selection: true, column: 7 });
   await page.goto(demoUrl);
@@ -670,7 +670,7 @@ test('Select tab toggles its edge mode and exposes cursor controls', async ({ pa
   const arrowGroup = page.locator('[data-testid="ribbon-arrows"]');
   expect(await arrowGroup.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))))
     .toEqual(['Move left', 'Move up', 'Move down', 'Move right']);
-  await expect(page.getByRole('button', { name: 'Word −' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Word âˆ’' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Word +' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'End', exact: true })).toBeVisible();
@@ -696,7 +696,7 @@ test('Select tab toggles its edge mode and exposes cursor controls', async ({ pa
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 6, endLineNumber: 3, endColumn: 13 });
   await (await bringRibbonCommandIntoViewport(page, 'Move right')).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 13 });
-  await (await bringRibbonCommandIntoViewport(page, 'Word −')).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Word âˆ’')).tap();
   const expanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(expanded?.startColumn).toBeLessThan(7);
   expect(expanded?.endColumn).toBe(13);
@@ -829,9 +829,9 @@ test('latest mobile regression checklist: outside taps, touch scroll, compact an
   await page.getByRole('button', { name: 'Auto-hide ribbon' }).tap();
   await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => window.demoMobile.showRibbon('select'));
-  await page.locator('header h1').tap();
+  await page.locator('#page-title').tap();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
-  await page.locator('header h1').selectText();
+  await page.locator('#page-title').selectText();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('Monaco Mobile');
   const compact = await ribbon.boundingBox();
   const compactButton = await ribbon.locator('[data-testid="ribbon-collapse"]').boundingBox();
@@ -914,7 +914,7 @@ test('latest mobile regression checklist: outside taps, touch scroll, compact an
   });
   expect(scrollState.after).toBeGreaterThan(scrollState.before);
   expect(scrollState.editorFocused, 'editor scroll must not focus Monaco or request its keyboard').toBe(false);
-  await page.locator('header h1').scrollIntoViewIfNeeded();
+  await page.locator('#page-title').scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy(0, 120));
   expect(await page.evaluate(() => window.demoEditor.hasTextFocus()), 'page scrolling outside Monaco must not focus the editor').toBe(false);
 });
@@ -1198,7 +1198,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await touchButton('Main menu');
     await saveRibbonScreenshot(page, testInfo, 'continuous-overflow-open.png');
     await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('header h1').tap();
+    await page.locator('#page-title').tap();
     await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
     await saveRibbonScreenshot(page, testInfo, 'continuous-outside-compact.png');
     const compactBeforeReopen = await ribbon.boundingBox();
@@ -1223,7 +1223,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await expect(page.getByRole('button', { name: 'Word +' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Select' })).toHaveAttribute('data-edge', 'after');
     const seedRandom = (() => { let value = seed; return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 0x100000000; }; })();
-    const edgeActions = ['Before/After', 'Move left', 'Move right', 'Word −', 'Word +'];
+    const edgeActions = ['Before/After', 'Move left', 'Move right', 'Word âˆ’', 'Word +'];
     for (let pass = 0; pass < 3; pass++) {
       const sequence = [...edgeActions];
       for (let index = sequence.length - 1; index > 0; index--) {
@@ -1247,11 +1247,11 @@ test('continuous mobile session keeps compact hit target and Find focus through 
     await touchButton('Main menu');
     await touchButton('Auto-hide ribbon');
     await expect(page.getByRole('button', { name: 'Auto-hide ribbon' })).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('header h1').tap();
+    await page.locator('#page-title').tap();
     await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
     history.push('scroll:editor-without-focus-transfer');
     const activeBeforeScroll = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
-    const scrollTarget = await page.locator('header h1').boundingBox();
+    const scrollTarget = await page.locator('#page-title').boundingBox();
     if (!scrollTarget) throw new Error('Missing outside target bounds for touch scroll');
     const scrollX = scrollTarget.x + scrollTarget.width / 2;
     await page.mouse.move(scrollX, scrollTarget.y + scrollTarget.height / 2);
@@ -1270,7 +1270,7 @@ test('continuous mobile session keeps compact hit target and Find focus through 
       if (current !== enabled) await autoHide.tap();
       await touchButton('Close main menu');
       if (await ribbon.getAttribute('data-auto-hidden') === 'true') await touchButton('Expand ribbon');
-      const outside = await page.locator('header h1').boundingBox();
+      const outside = await page.locator('#page-title').boundingBox();
       if (!outside) throw new Error('Missing outside target for auto-hide tail check');
       await page.touchscreen.tap(outside.x + outside.width / 2, outside.y + outside.height / 2);
       await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
@@ -1468,7 +1468,7 @@ test('Main menu disposes once and keeps recreation reachable after disposal', as
   await page.getByRole('button', { name: 'Dispose editor', exact: true }).tap();
   await expect(page.locator('#editor .monaco-editor')).toHaveCount(0);
   await expect(page.locator('#disposed-menu')).toBeVisible();
-  await expect(page.locator('#disposed-main-menu')).toHaveAccessibleName('☰ Main menu');
+  await expect(page.locator('#disposed-main-menu')).toHaveAccessibleName('â˜° Main menu');
   await page.locator('#disposed-main-menu').tap();
   await expect(page.locator('#disposed-recreate')).toBeVisible();
   await page.locator('#disposed-recreate').tap();
@@ -1668,14 +1668,14 @@ test('Select tab edge modes drive word chevrons in the expected directions', asy
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 22);
   await setSelectEdge(page, 'before');
-  await page.getByRole('button', { name: 'Word −', exact: true }).tap();
+  await page.getByRole('button', { name: 'Word âˆ’', exact: true }).tap();
   const beforeExpanded = await page.evaluate(() => window.demoEditor.getSelection());
   expect(beforeExpanded?.startColumn).toBeLessThan(7);
   expect(beforeExpanded?.endColumn).toBe(22);
   await page.getByRole('button', { name: 'Word +', exact: true }).tap();
   expect(await page.evaluate(() => window.demoEditor.getSelection())).toMatchObject({ endColumn: 22 });
   await setSelectEdge(page, 'after');
-  await page.getByRole('button', { name: 'Word −', exact: true }).tap();
+  await page.getByRole('button', { name: 'Word âˆ’', exact: true }).tap();
   const afterShrunk = await page.evaluate(() => window.demoEditor.getSelection());
   expect(afterShrunk?.startColumn).toBeLessThanOrEqual(7);
   expect(afterShrunk?.endColumn).toBe(14);
@@ -1840,14 +1840,14 @@ test.skip('ribbon wraps and its collapse control pages wrapped rows', async ({ p
     expect(Math.abs(afterPage.topPadding - beforePage.topPadding), JSON.stringify({ beforePage, afterPage })).toBeLessThanOrEqual(3);
     for (const label of await getVisibleRibbonCommands(page)) reachableCommands.add(label);
   }
-  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word −', 'Word +', 'Home', 'End']) {
+  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word âˆ’', 'Word +', 'Home', 'End']) {
     const command = await bringRibbonCommandIntoViewport(page, label);
     await expect(command, `command can be paged into the visible ribbon: ${label}`).toBeVisible();
     reachableCommands.add(label);
   }
   reachableCommands.add('Select All');
   reachableCommands.add('Deselect');
-  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word −', 'Word +', 'Home', 'End', 'Deselect'])
+  for (const label of ['Move left', 'Move up', 'Move down', 'Move right', 'Word âˆ’', 'Word +', 'Home', 'End', 'Deselect'])
     expect(reachableCommands.has(label), `command remains reachable: ${label}`).toBe(true);
 
   await page.addStyleTag({ content: '[data-testid="ribbon-navigation"] > * { flex-basis: 100% !important; min-width: 100% !important; }' });
@@ -2622,7 +2622,7 @@ test('selection handles stay aligned after page scroll and a late editor layout 
   await page.evaluate(() => { document.body.style.minHeight = '1200px'; window.scrollBy(0, 180); });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await page.evaluate(() => {
-    const headingText = document.querySelector('header h1')?.firstChild;
+    const headingText = document.querySelector('#page-title')?.firstChild;
     if (!headingText || headingText.nodeType !== Node.TEXT_NODE) throw new Error('Could not find selectable text outside Monaco.');
     const range = document.createRange();
     range.setStart(headingText, 0);
