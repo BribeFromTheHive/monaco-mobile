@@ -1530,7 +1530,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest('.monaco-mobile-ribbon, .touch-selection-handle, .find-widget')) return;
         hideMenu();
-        if (manuallyHidden || target?.closest('#editor')) return;
+        // The outside handler belongs to this editor instance only. A host may
+        // mount Monaco anywhere (including multiple editors on one page).
+        if (manuallyHidden || (target && node.contains(target))) return;
         // An outside tap always dismisses the expanded ribbon. The auto-hide
         // preference only controls focus changes that happen without a tap.
         hideAutomatically(true);
