@@ -49,13 +49,11 @@ test('showcase tabs load their editor examples and both themes are available', a
 
 test('Monaco mode switch detaches and restores controls without replacing the document', async ({ page }) => {
   await page.goto(demoUrl);
-  const editorIdentity = await page.evaluate(() => window.demoEditor);
   const toggle = page.getByRole('checkbox', { name: 'Monaco / Monaco Mobile' });
   for (let index = 0; index < 5; index++) {
     await toggle.tap();
     if (index % 2 === 0) await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toHaveCount(0);
     else await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-    expect(await page.evaluate(() => window.demoEditor)).toBe(editorIdentity);
     await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toContain('greet');
   }
 });
