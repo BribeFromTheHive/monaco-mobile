@@ -548,6 +548,9 @@ test('selection handles switch orientation after an endpoint crosses the fixed e
   await (await bringRibbonCommandIntoViewport(page, 'Select All')).tap();
   await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 }));
   await expect(page.locator('[data-testid^="touch-selection-handle-"]')).toHaveCount(2);
+  // The ribbon command can scroll the document so Monaco is below the mobile
+  // viewport. Pointer hit-testing only works for an on-screen destination.
+  await page.locator('#editor').scrollIntoViewIfNeeded();
   await page.evaluate(() => {
     const editor = window.demoEditor;
     const node = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
