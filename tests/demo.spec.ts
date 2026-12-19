@@ -1276,6 +1276,17 @@ test('continuous mobile session keeps compact hit target and Find focus through 
       await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
       await touchButton('Expand ribbon');
     }
+    // Keep this one document/context alive for a reproducible seeded tail.
+    // The forced route above establishes each state; this tail checks that
+    // repeated host navigation does not leave stale ribbon ownership behind.
+    const tabs = ['Search & replace', 'Text gestures', 'Commands', 'App setup'];
+    for (let index = 0; index < 70; index++) {
+      const tabName = tabs[Math.floor(seedRandom() * tabs.length)];
+      history.push(`seeded-${index + 1}:host-tab:${tabName}`);
+      await page.getByRole('tab', { name: new RegExp(tabName) }).tap();
+      await expect(page.getByRole('tab', { name: new RegExp(tabName) })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+    }
   } catch (error) {
     const tracePath = testInfo.outputPath(`continuous-session-seed-${seed}.zip`);
     if (!page.isClosed()) {
