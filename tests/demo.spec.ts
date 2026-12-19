@@ -2741,11 +2741,17 @@ test('selection handles stay aligned after page scroll and a late editor layout 
 test('first-line selection handle clears the expanded ribbon', async ({ page }) => {
   await page.goto(demoUrl);
   await page.locator('#editor').scrollIntoViewIfNeeded();
-  await page.evaluate(() => {
+  const immediateRibbonOverlap = await page.evaluate(() => {
     window.demoEditor.setSelection({ startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 14 }, 'mouse');
     window.demoEditor.focus();
     window.demoMobile.showRibbon('select');
+    const handle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
+    const ribbon = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]');
+    if (!handle || !ribbon) return Infinity;
+    if (getComputedStyle(handle).display === 'none') return 0;
+    return ribbon.getBoundingClientRect().bottom - handle.getBoundingClientRect().top;
   });
+  expect(immediateRibbonOverlap).toBeLessThan(1);
   await expect(page.getByRole('button', { name: 'Move left' })).toBeVisible();
   const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
   const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');

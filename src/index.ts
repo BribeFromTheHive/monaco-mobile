@@ -190,6 +190,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const compactRibbonHeight = 36;
     const selectionHandleTopClearance = 17;
     let measuredRibbonInset = compactRibbonHeight;
+    let appliedRibbonInset = 0;
     let handlesVisible = false;
     let menuInteraction = false;
     let menuTimer = 0;
@@ -476,10 +477,23 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         touchMenu.dataset.autoHidden = String(autoHidden);
         touchMenu.dataset.compact = String(hidden);
         ribbonHost.classList.toggle('monaco-mobile-ribbon-compact', hidden);
+        if (!hidden) {
+            // renderMenu() has already inserted the active controls. Measure
+            // their current rendered height before padding Monaco, rather
+            // than letting a frame use the previous tab's compact height.
+            const renderedHeight = touchMenu.getBoundingClientRect().height;
+            if (renderedHeight > 0) measuredRibbonInset = Math.max(compactRibbonHeight, Math.ceil(renderedHeight));
+        }
         // The start handle extends 17px above its selected line. Reserve that
         // space below the ribbon too, otherwise a first-line selection puts
         // the handle underneath the ribbon's higher stacking layer.
         const ribbonInset = hidden ? 0 : measuredRibbonInset + selectionHandleTopClearance;
+        if (appliedRibbonInset !== ribbonInset) {
+            // Monaco applies padding in its layout pass. Keep stale handles
+            // hidden until updateHandles reads the corresponding rendered text.
+            if (handlesVisible) for (const handle of Object.values(handles)) handle.style.display = 'none';
+            appliedRibbonInset = ribbonInset;
+        }
         internalPaddingChange = true;
         try {
             originalUpdateOptions({ padding: {
