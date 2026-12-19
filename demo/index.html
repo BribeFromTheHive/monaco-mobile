@@ -26,9 +26,9 @@
 
       <section id="top" class="hero" aria-labelledby="page-title">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="status-dot"></span> INTERACTIVE FIELD GUIDE</p>
-          <h1 id="page-title">A compact mobile ribbon for <em>Monaco Editor.</em></h1>
-          <p class="hero-intro">Explore the touch ribbon in context. Each example loads a real editor state and explains the interaction rules behind it.</p>
+          <p class="eyebrow"><span class="status-dot"></span> INDEPENDENT PROOF OF CONCEPT</p>
+          <h1 id="page-title">Edit Monaco code <em>on your phone.</em></h1>
+          <p class="hero-intro">Double-tap a word, drag either selection handle, then find other occurrences without leaving the editor.</p>
         </div>
         <div class="hero-meta" aria-label="Demo capabilities">
           <span><b>01</b> Touch selection</span>
@@ -64,7 +64,7 @@
             </figure>
             <div class="logic-note">
               <span class="logic-mark" aria-hidden="true">↳</span>
-              <p><strong>Behavior we aligned on</strong> A selected word seeds Find. Clear controls and long-press history make mobile entry practical. Replace appears only when results exist; Replace all appears only for multiple matches.</p>
+              <p><strong>Find and replace in context</strong> Select <code>greet</code> and open Find. Step through its matches, replace one, or change them all. Replace appears with matches; Replace all appears with multiple matches.</p>
             </div>
             <button type="button" class="try-example" data-open-example="find">Open this example <span aria-hidden="true">→</span></button>
           </div>
@@ -89,7 +89,7 @@
             </figure>
             <div class="logic-note">
               <span class="logic-mark" aria-hidden="true">↳</span>
-              <p><strong>Selection stays authoritative</strong> Changing tabs preserves the editor range and scroll position. Search navigation updates the active match without being mistaken for a new user selection.</p>
+              <p><strong>Adjust a precise range</strong> Double-tap <code>formatPlayerName</code>, then drag either handle to change the selection. Switch tabs to confirm it stays selected. Triple-tap selects a line where supported.</p>
             </div>
             <button type="button" class="try-example" data-open-example="selection">Open this example <span aria-hidden="true">→</span></button>
           </div>
@@ -107,7 +107,7 @@
             </figure>
             <div class="logic-note">
               <span class="logic-mark" aria-hidden="true">↳</span>
-              <p><strong>Commands are capability-aware</strong> Unsupported or read-only edits are omitted or disabled. Your app can add its own actions to the tab that best matches the workflow.</p>
+              <p><strong>Wrap, then undo</strong> In Blocks, select the object expression and tap <b>( )</b> to wrap it. Tap Undo in Edit to restore the original expression. Tools exposes supported Monaco actions.</p>
             </div>
             <button type="button" class="try-example" data-open-example="ribbon">Open this example <span aria-hidden="true">→</span></button>
           </div>
