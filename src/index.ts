@@ -147,6 +147,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let tapSequence: { position: MonacoMobilePosition; at: number; count: number } | null = null;
     let drag: Drag | null = null;
     let menuAnchor: { x: number; y: number; position: MonacoMobilePosition } | null = null;
+    let outsideTouch: { pointerId: number; x: number; y: number; target: Element | null; moved: boolean } | null = null;
     let ribbonMode: MonacoMobileRibbonMode = 'edit';
     let selectionEdge: 'before' | 'after' = 'before';
     let moreExpanded = false;
@@ -1481,6 +1482,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         openMenuAfter(position, event.clientX, event.clientY);
     };
     const onPointerMove = (event: PointerEvent) => {
+        if (outsideTouch?.pointerId === event.pointerId && Math.hypot(event.clientX - outsideTouch.x, event.clientY - outsideTouch.y) > 10) {
+            outsideTouch.moved = true;
+        }
         if (!drag || drag.pointerId !== event.pointerId) return;
         const position = getPosition(event.clientX, event.clientY);
         if (!position) return;
@@ -1492,6 +1496,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         event.stopPropagation();
     };
     const onPointerUp = (event: PointerEvent) => {
+        if (outsideTouch?.pointerId === event.pointerId) {
+            const pending = outsideTouch;
+            outsideTouch = null;
+            if (event.type === 'pointerup' && !pending.moved) dismissOutsideTarget(pending.target);
+        }
         if (!drag || drag.pointerId !== event.pointerId) return;
         const position = getPosition(event.clientX, event.clientY);
         drag = null;
@@ -1526,8 +1535,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         renderMenu();
         updateRibbonLayout();
     };
-    const dismissOutside = (event: PointerEvent) => {
-        const target = event.target instanceof Element ? event.target : null;
+    const dismissOutsideTarget = (target: Element | null) => {
         if (target?.closest('.monaco-mobile-ribbon, .touch-selection-handle, .find-widget')) return;
         hideMenu();
         // The outside handler belongs to this editor instance only. A host may
@@ -1536,6 +1544,14 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         // An outside tap always dismisses the expanded ribbon. The auto-hide
         // preference only controls focus changes that happen without a tap.
         hideAutomatically(true);
+    };
+    const dismissOutside = (event: PointerEvent) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (event.pointerType === 'touch') {
+            outsideTouch = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, target, moved: false };
+            return;
+        }
+        dismissOutsideTarget(target);
     };
     const onSelection = (event: monacoEditor.ICursorSelectionChangedEvent) => {
         const selection = editor.getSelection();
