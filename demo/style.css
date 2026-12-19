@@ -135,8 +135,9 @@ html[data-theme="dark"] .feature-shot img { filter: invert(.88) hue-rotate(180de
   .hero-meta { display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin-top: 1rem; }
   .example-panel { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
   .example-story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 38%); column-gap: .85rem; align-items: start; }
-  .example-story > .eyebrow, .example-story > h2, .example-story > .story-lead, .example-story > .logic-note, .example-story > .try-example { grid-column: 1; }
-  .feature-shot { grid-column: 2; grid-row: 1 / span 4; margin: 0; }
+  .example-story > .eyebrow, .example-story > h2, .example-story > .story-lead { grid-column: 1; }
+  .feature-shot { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
+  .logic-note, .try-example { grid-column: 1 / -1 !important; }
   .logic-note { margin-top: .1rem; }
   #editor { height: min(58vh, 470px); min-height: 330px; }
 }
