@@ -394,9 +394,11 @@ test('outside taps collapse the ribbon without clearing selection in either auto
     const autoHide = page.getByRole('button', { name: 'Auto-hide ribbon' });
     if ((await autoHide.getAttribute('aria-pressed')) !== String(enabled)) await autoHide.tap();
     await page.getByRole('button', { name: 'Close main menu' }).tap();
-    const outside = await page.locator('#page-title').boundingBox();
-    if (!outside) throw new Error('Missing outside tap target.');
+    const outside = await page.locator('#theme-toggle').boundingBox();
+    if (!outside) throw new Error('Missing host theme control.');
+    const themeBefore = await page.locator('html').getAttribute('data-theme');
     await page.touchscreen.tap(outside.x + outside.width / 2, outside.y + outside.height / 2);
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme', themeBefore!);
     await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
     await expect.poll(selection).toBe(false);
   }
