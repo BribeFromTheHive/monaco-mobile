@@ -2551,6 +2551,29 @@ test('a double tap still selects the same word after the editor moves when the k
   expect(placement.wordTop - placement.menu.bottom).toBeGreaterThanOrEqual(16);
 });
 
+test('Find controls and selected code remain measurable after a reduced viewport resize', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.setViewportSize({ width: 390, height: 620 });
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  await expect(page.getByTestId('find-input')).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const ribbon = document.querySelector<HTMLElement>('[data-testid="touch-editing-ribbon"]')!;
+    const field = document.querySelector<HTMLElement>('[data-testid="find-input"]')!;
+    const editor = document.querySelector<HTMLElement>('#editor .monaco-editor')!;
+    const selection = window.demoEditor.getSelection()!;
+    const line = window.demoEditor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn })!;
+    const editorBounds = editor.getBoundingClientRect();
+    return { ribbon: ribbon.getBoundingClientRect().toJSON(), field: field.getBoundingClientRect().toJSON(),
+      codeTop: editorBounds.top + line.top, codeBottom: editorBounds.top + line.top + line.height,
+      viewportHeight: window.innerHeight };
+  });
+  expect(geometry.field.top).toBeGreaterThanOrEqual(geometry.ribbon.top);
+  expect(geometry.field.bottom).toBeLessThanOrEqual(geometry.ribbon.bottom);
+  expect(geometry.codeTop).toBeLessThan(geometry.viewportHeight);
+  expect(geometry.codeBottom).toBeGreaterThan(geometry.codeTop);
+});
+
 test('configured mobile actions update dynamically and Monaco actions honor preconditions', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto(demoUrl);
