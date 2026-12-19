@@ -66,7 +66,7 @@
               <span class="logic-mark" aria-hidden="true">↳</span>
               <p><strong>Find and replace in context</strong> Select <code>greet</code> and open Find. Step through its matches, replace one, or change them all. Replace appears with matches; Replace all appears with multiple matches.</p>
             </div>
-            <button type="button" class="try-example" data-open-example="find">Open this example <span aria-hidden="true">→</span></button>
+            <button type="button" class="try-example" data-open-example="find">Load Find sample <span aria-hidden="true">→</span></button>
           </div>
           <section class="editor-card" data-editor-card aria-label="Interactive demo">
             <label class="mode-switch"><span>Monaco / Monaco Mobile</span><input id="mobile-mode" type="checkbox" checked /><span class="mode-switch-state">Monaco Mobile</span></label>
@@ -93,7 +93,7 @@
               <span class="logic-mark" aria-hidden="true">↳</span>
               <p><strong>Adjust a precise range</strong> Double-tap <code>formatPlayerName</code>, then drag either handle to change the selection. Switch tabs to confirm it stays selected. Triple-tap selects a line where supported.</p>
             </div>
-            <button type="button" class="try-example" data-open-example="selection">Open this example <span aria-hidden="true">→</span></button>
+            <button type="button" class="try-example" data-open-example="selection">Load selection sample <span aria-hidden="true">→</span></button>
           </div>
           <div class="editor-slot" data-editor-slot="selection"></div>
         </div>
@@ -111,7 +111,7 @@
               <span class="logic-mark" aria-hidden="true">↳</span>
               <p><strong>Wrap, then undo</strong> In Blocks, select the object expression and tap <b>( )</b> to wrap it. Tap Undo in Edit to restore the original expression. Tools exposes supported Monaco actions.</p>
             </div>
-            <button type="button" class="try-example" data-open-example="ribbon">Open this example <span aria-hidden="true">→</span></button>
+            <button type="button" class="try-example" data-open-example="ribbon">Load Blocks sample <span aria-hidden="true">→</span></button>
           </div>
           <div class="editor-slot" data-editor-slot="ribbon"></div>
         </div>
@@ -121,15 +121,19 @@
             <p class="eyebrow">EXAMPLE 04 <span>·</span> INTEGRATE WITH YOUR APP</p>
             <h2>Add mobile controls to your editor.</h2>
             <p class="story-lead">Monaco Mobile adds touch controls to an existing Monaco editor. Your app continues to manage the document, language features, theme, clipboard, and any app-specific actions.</p>
+            <pre class="integration-code"><code>npm install monaco-mobile monaco-editor
+
+const mobile = attachMonacoMobile(editor);
+// On teardown: mobile.dispose();</code></pre>
             <figure class="feature-shot feature-shot-app">
               <img src="./screenshots/app-setup.png" data-light-src="./screenshots/app-setup.png" data-dark-src="./screenshots/dark/app-setup.png" alt="Monaco Mobile ribbon shown with the editor in dark mode." loading="lazy" />
               <figcaption><span>THEME PREVIEW</span> Switch the whole guide between light and dark.</figcaption>
             </figure>
             <div class="logic-note">
               <span class="logic-mark" aria-hidden="true">↳</span>
-              <p><strong>Theme follows your editor</strong> The guide includes both Monaco’s light and dark themes. Toggle the page theme above to see the editor, ribbon, and surrounding UI change together.</p>
+              <p><strong>Attach to your Monaco editor</strong> Install <code>monaco-mobile</code>, call <code>attachMonacoMobile(editor)</code>, and dispose the controller when the editor is torn down. Your host owns language services and clipboard; this demo uses an in-page clipboard adapter. See the <a href="https://github.com/BribeFromTheHive/monaco-mobile#use">public API</a>.</p>
             </div>
-            <button type="button" class="try-example" data-open-example="app">Open this example <span aria-hidden="true">→</span></button>
+            <button type="button" class="try-example" data-open-example="app">Load integration sample <span aria-hidden="true">→</span></button>
           </div>
           <div class="editor-slot" data-editor-slot="app"></div>
         </div>

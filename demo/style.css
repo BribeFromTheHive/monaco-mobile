@@ -95,6 +95,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .example-story { min-width: 0; }
 .example-story h2 { margin: 0; font-size: clamp(1.35rem, 2.5vw, 2rem); font-weight: 670; letter-spacing: -.045em; line-height: 1.12; }
 .story-lead { margin: .7rem 0 1rem; color: var(--muted); font-size: .82rem; line-height: 1.6; }
+.integration-code { overflow-x: auto; margin: .6rem 0 .9rem; padding: .65rem; border: 1px solid var(--border); border-radius: 7px; color: var(--ink-soft); background: var(--surface-raised); font: .64rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.logic-note a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .feature-shot { margin: 1rem 0; overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-raised); }
 .feature-shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top center; background: var(--surface-soft); }
 html[data-theme="dark"] .feature-shot img { filter: invert(.88) hue-rotate(180deg); }
