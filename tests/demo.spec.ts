@@ -2618,9 +2618,33 @@ test('selection handles stay aligned after page scroll and a late editor layout 
   const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
   await expect(startHandle).toBeVisible();
   await expect(endHandle).toBeVisible();
+  await page.evaluate(() => {
+    (window as typeof window & { __handleScrollChecks?: Array<{ x: number; y: number }> }).__handleScrollChecks = [];
+    window.addEventListener('scroll', () => {
+      const editor = window.demoEditor;
+      const selection = editor.getSelection();
+      const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+      const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
+      const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]');
+      if (!selection || !node || !startHandle || !endHandle) return;
+      const bounds = node.getBoundingClientRect();
+      const start = editor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn });
+      const end = editor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn });
+      if (!start || !end) return;
+      const startBounds = startHandle.getBoundingClientRect();
+      const endBounds = endHandle.getBoundingClientRect();
+      const checks = (window as typeof window & { __handleScrollChecks?: Array<{ x: number; y: number }> }).__handleScrollChecks!;
+      checks.push({ x: Math.max(Math.abs(startBounds.left + 22 - bounds.left - start.left), Math.abs(endBounds.left + 22 - bounds.left - end.left)),
+        y: Math.max(Math.abs(startBounds.top + 22 - bounds.top - start.top - 5), Math.abs(endBounds.top + 22 - bounds.top - end.top - end.height - 17)) });
+    }, { capture: true, passive: true });
+  });
 
   await page.evaluate(() => { document.body.style.minHeight = '1200px'; window.scrollBy(0, 180); });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { __handleScrollChecks?: unknown[] }).__handleScrollChecks?.length ?? 0)).toBeGreaterThan(0);
+  const atScroll = await page.evaluate(() => (window as typeof window & { __handleScrollChecks?: Array<{ x: number; y: number }> }).__handleScrollChecks!.at(-1)!);
+  expect(atScroll.x, 'handle x-coordinates must follow the selected text during scroll').toBeLessThan(3);
+  expect(atScroll.y, 'handle y-coordinates must follow the selected text during scroll').toBeLessThan(4);
   await page.evaluate(() => {
     const headingText = document.querySelector('#page-title')?.firstChild;
     if (!headingText || headingText.nodeType !== Node.TEXT_NODE) throw new Error('Could not find selectable text outside Monaco.');

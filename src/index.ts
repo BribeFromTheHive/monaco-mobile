@@ -1662,6 +1662,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         onRibbonPointerDown();
     };
     let viewportRefreshFrame = 0;
+    // Selection handles are fixed to the viewport, so a scroll must move them
+    // immediately with the text. Keep this synchronous refresh separate from
+    // the deferred overlay/layout work below; it also catches nested scrollers.
+    const onScrollPositionChange = () => updateHandles();
     const onViewportChange = () => {
         window.cancelAnimationFrame(viewportRefreshFrame);
         viewportRefreshFrame = window.requestAnimationFrame(() => {
@@ -1726,8 +1730,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     updateRibbonLayout();
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('scroll', onScrollPositionChange, true);
     window.visualViewport?.addEventListener('resize', onViewportChange);
     window.visualViewport?.addEventListener('scroll', onViewportChange);
+    window.visualViewport?.addEventListener('scroll', onScrollPositionChange);
 
     const dispose = () => {
         if (disposed) return;
@@ -1756,10 +1762,12 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         node.removeEventListener('keydown', onMobileFindKey, true);
         window.removeEventListener('resize', onViewportChange);
         window.removeEventListener('scroll', onViewportChange, true);
+        window.removeEventListener('scroll', onScrollPositionChange, true);
         handleLayoutMutationObserver.disconnect();
         handleLayoutResizeObserver?.disconnect();
         window.visualViewport?.removeEventListener('resize', onViewportChange);
         window.visualViewport?.removeEventListener('scroll', onViewportChange);
+        window.visualViewport?.removeEventListener('scroll', onScrollPositionChange);
         editor.removeOverlayWidget(ribbonWidget);
         ribbonHost.classList.remove('monaco-mobile-ribbon-compact');
         if (updateOptionsDescriptor) Object.defineProperty(editor, 'updateOptions', updateOptionsDescriptor);
