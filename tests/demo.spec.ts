@@ -2738,6 +2738,28 @@ test('selection handles stay aligned after page scroll and a late editor layout 
   expect(Math.abs(endBounds.y + endBounds.height / 2 - (wordBounds.lineBottom + 17))).toBeLessThan(4);
 });
 
+test('first-line selection handle clears the expanded ribbon', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    window.demoEditor.setSelection({ startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 14 }, 'mouse');
+    window.demoEditor.focus();
+    window.demoMobile.showRibbon('select');
+  });
+  await expect(page.getByRole('button', { name: 'Move left' })).toBeVisible();
+  const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
+  const ribbon = page.locator('[data-testid="touch-editing-ribbon"]');
+  await expect(startHandle).toBeVisible();
+  await expect.poll(async () => {
+    const [handleBounds, ribbonBounds] = await Promise.all([startHandle.boundingBox(), ribbon.boundingBox()]);
+    return handleBounds && ribbonBounds ? ribbonBounds.y + ribbonBounds.height - handleBounds.y : Infinity;
+  }).toBeLessThan(1);
+  const [geometry, handleBounds] = await Promise.all([getRenderedSelectionGeometry(page), startHandle.boundingBox()]);
+  if (!handleBounds) throw new Error('The first-line selection handle did not have screen coordinates.');
+  expect(Math.abs(handleBounds.x + handleBounds.width / 2 - geometry.startX)).toBeLessThan(3);
+  expect(Math.abs(handleBounds.y + handleBounds.height / 2 - (geometry.lineTop + 5))).toBeLessThan(4);
+});
+
 test('selection handles follow text inside a CSS-scaled editor shell with fixed overflow widgets', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);

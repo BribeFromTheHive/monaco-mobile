@@ -188,6 +188,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         originalUpdateOptions(options);
     };
     const compactRibbonHeight = 36;
+    const selectionHandleTopClearance = 17;
     let measuredRibbonInset = compactRibbonHeight;
     let handlesVisible = false;
     let menuInteraction = false;
@@ -475,7 +476,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         touchMenu.dataset.autoHidden = String(autoHidden);
         touchMenu.dataset.compact = String(hidden);
         ribbonHost.classList.toggle('monaco-mobile-ribbon-compact', hidden);
-        const ribbonInset = hidden ? 0 : measuredRibbonInset;
+        // The start handle extends 17px above its selected line. Reserve that
+        // space below the ribbon too, otherwise a first-line selection puts
+        // the handle underneath the ribbon's higher stacking layer.
+        const ribbonInset = hidden ? 0 : measuredRibbonInset + selectionHandleTopClearance;
         internalPaddingChange = true;
         try {
             originalUpdateOptions({ padding: {
