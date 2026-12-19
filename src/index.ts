@@ -1248,14 +1248,20 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const startPos = editor.getScrolledVisiblePosition(start);
         const endPos = editor.getScrolledVisiblePosition(end);
         if (!startPos || !endPos) { showHandles(false); return; }
+        // Monaco reports positions in the editor's untransformed CSS-pixel
+        // coordinate space, while getBoundingClientRect() is in viewport
+        // coordinates after ancestor transforms (e.g. zoomed mobile shells).
+        // Apply the editor's rendered scale before positioning fixed handles.
+        const scaleX = node.offsetWidth ? bounds.width / node.offsetWidth : 1;
+        const scaleY = node.offsetHeight ? bounds.height / node.offsetHeight : 1;
         for (const [edge, point] of [['start', startPos], ['end', endPos]] as const) {
             const handle = handles[edge];
             handle.classList.toggle('touch-selection-handle-start', edge === 'start');
             handle.classList.toggle('touch-selection-handle-end', edge === 'end');
             handle.style.display = 'block';
-            handle.style.left = `${bounds.left + point.left - 22}px`;
-            handle.style.setProperty('--selection-line-height', `${point.height}px`);
-            handle.style.top = `${bounds.top + point.top + (edge === 'start' ? -17 : point.height - 5)}px`;
+            handle.style.left = `${bounds.left + point.left * scaleX - 22}px`;
+            handle.style.setProperty('--selection-line-height', `${point.height * scaleY}px`);
+            handle.style.top = `${bounds.top + point.top * scaleY + (edge === 'start' ? -17 : point.height * scaleY - 5)}px`;
         }
     };
     const refreshMenuForSelection = () => {

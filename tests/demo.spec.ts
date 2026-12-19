@@ -2688,6 +2688,59 @@ test('selection handles stay aligned after page scroll and a late editor layout 
   expect(Math.abs(endBounds.y + endBounds.height / 2 - (wordBounds.bottom + 17))).toBeLessThan(4);
 });
 
+test('selection handles follow text inside a CSS-scaled editor shell', async ({ page }) => {
+  await page.goto(demoUrl);
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await page.getByRole('tab', { name: 'Select' }).tap();
+  await expect(page.getByRole('button', { name: 'Move left' })).toBeVisible();
+  await page.evaluate(() => window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 }));
+  await (await bringRibbonCommandIntoViewport(page, 'Select All')).tap();
+  await page.evaluate(() => {
+    window.demoEditor.setSelection({ startLineNumber: 3, startColumn: 7, endLineNumber: 3, endColumn: 12 });
+    const shell = document.querySelector<HTMLElement>('#editor');
+    if (!shell) throw new Error('Could not find the Monaco editor shell.');
+    shell.style.transform = 'scale(1.2)';
+    shell.style.transformOrigin = 'top left';
+  });
+  const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
+  const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
+  await expect(startHandle).toBeVisible();
+  await expect(endHandle).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => {
+    const editor = window.demoEditor;
+    const selection = editor.getSelection();
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
+    const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]');
+    if (!selection || !node || !startHandle || !endHandle) return Infinity;
+    const bounds = node.getBoundingClientRect();
+    const scaleX = bounds.width / node.offsetWidth;
+    const start = editor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn });
+    const end = editor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn });
+    if (!start || !end) return Infinity;
+    const startX = startHandle.getBoundingClientRect().left + 22;
+    const endX = endHandle.getBoundingClientRect().left + 22;
+    return Math.max(Math.abs(startX - bounds.left - start.left * scaleX), Math.abs(endX - bounds.left - end.left * scaleX));
+  })).toBeLessThan(3);
+  const verticalError = await page.evaluate(() => {
+    const editor = window.demoEditor;
+    const selection = editor.getSelection();
+    const node = document.querySelector<HTMLElement>('#editor .monaco-editor');
+    const startHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]');
+    const endHandle = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]');
+    if (!selection || !node || !startHandle || !endHandle) return Infinity;
+    const bounds = node.getBoundingClientRect();
+    const scaleY = bounds.height / node.offsetHeight;
+    const start = editor.getScrolledVisiblePosition({ lineNumber: selection.startLineNumber, column: selection.startColumn });
+    const end = editor.getScrolledVisiblePosition({ lineNumber: selection.endLineNumber, column: selection.endColumn });
+    if (!start || !end) return Infinity;
+    const startY = startHandle.getBoundingClientRect().top + 22;
+    const endY = endHandle.getBoundingClientRect().top + 22;
+    return Math.max(Math.abs(startY - bounds.top - start.top * scaleY - 5), Math.abs(endY - bounds.top - (end.top + end.height) * scaleY - 17));
+  });
+  expect(verticalError).toBeLessThan(4);
+});
+
 test('desktop pointer mode shows the TypeScript sample without touch controls', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: false });
   const desktop = await context.newPage();
