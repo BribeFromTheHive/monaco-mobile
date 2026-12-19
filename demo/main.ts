@@ -128,7 +128,7 @@ function activateExample(example: keyof typeof samples) {
   for (const panel of examplePanels) {
     const active = panel.dataset.panel === example;
     panel.hidden = !active;
-    if (active) panel.querySelector<HTMLElement>('[data-editor-slot]')?.appendChild(editorCard);
+    if (active) (panel.querySelector<HTMLElement>('[data-editor-slot]') ?? panel).appendChild(editorCard);
   }
 
   const model = editor.getModel();

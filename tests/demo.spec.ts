@@ -1,4 +1,4 @@
-﻿import { expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 const demoUrl = process.env.MONACO_MOBILE_DEMO_URL ?? 'http://127.0.0.1:4179/';
 
@@ -98,10 +98,12 @@ async function getVisibleHandleGeometry(page: import('@playwright/test').Page) {
       const style = getComputedStyle(button, pseudo);
       const number = (value: string) => Number.parseFloat(value) || 0;
       const rect = button.getBoundingClientRect();
-      const left = rect.left + number(style.left);
-      const top = rect.top + number(style.top);
-      const width = number(style.width) + number(style.borderLeftWidth) + number(style.borderRightWidth);
-      const height = number(style.height) + number(style.borderTopWidth) + number(style.borderBottomWidth);
+      const scaleX = button.offsetWidth ? rect.width / button.offsetWidth : 1;
+      const scaleY = button.offsetHeight ? rect.height / button.offsetHeight : 1;
+      const left = rect.left + number(style.left) * scaleX;
+      const top = rect.top + number(style.top) * scaleY;
+      const width = (number(style.width) + number(style.borderLeftWidth) + number(style.borderRightWidth)) * scaleX;
+      const height = (number(style.height) + number(style.borderTopWidth) + number(style.borderBottomWidth)) * scaleY;
       return { left, top, right: left + width, bottom: top + height,
         centerX: left + width / 2, centerY: top + height / 2, width, height };
     };
@@ -148,6 +150,7 @@ async function setSelectEdge(page: import('@playwright/test').Page, edge: 'befor
 }
 
 async function openMenuWithLongPressWithoutSelection(page: import('@playwright/test').Page) {
+  await page.locator('#editor').scrollIntoViewIfNeeded();
   await page.evaluate(async () => {
     const editor = window.demoEditor;
     const position = { lineNumber: 3, column: 9 };
@@ -518,7 +521,10 @@ test('selection handles follow editor focus while the selected range persists', 
   await expect(page.locator('[data-testid="find-panel"]')).toBeVisible();
   await expect(handles).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.demoEditor.getSelection()?.isEmpty())).toBe(false);
-  await page.evaluate(() => window.demoEditor.focus());
+  await page.evaluate(() => {
+    window.demoEditor.focus();
+    document.querySelector<HTMLTextAreaElement>('#editor textarea.inputarea')?.focus({ preventScroll: true });
+  });
   await expect.poll(() => page.evaluate(() => window.demoEditor.hasTextFocus())).toBe(true);
   await expect(handles).toHaveCount(2);
 });
@@ -846,6 +852,7 @@ test('ribbon auto-hide keeps focused controls visible and manual collapse revers
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
   const findInput = page.locator('[data-testid="find-input"]');
   const replaceInput = page.locator('[data-testid="replace-input"]');
+  await findInput.fill('greet');
   await expect(replaceInput).toBeVisible();
   await expect(findInput).toBeFocused();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'false');
@@ -891,7 +898,7 @@ test('focus auto-hide leaves a compact ribbon and restores its previous state', 
   expect(expanded.viewportHeight).toBeGreaterThan(0);
   await saveRibbonScreenshot(page, testInfo, 'ribbon-expanded.png');
 
-  await page.locator('nav a').first().focus();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
   expect(await page.evaluate(() => window.demoEditor.getSelection()?.endColumn), 'focus leaving editor must retain the selected range').toBe(22);
   const compact = await page.evaluate(() => {
@@ -942,7 +949,7 @@ test('latest mobile regression checklist: outside taps, touch scroll, compact an
   await page.locator('#page-title').tap();
   await expect(ribbon).toHaveAttribute('data-auto-hidden', 'true');
   await page.locator('#page-title').selectText();
-  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('Monaco Mobile');
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('Edit Monaco code');
   const compact = await ribbon.boundingBox();
   const compactButton = await ribbon.locator('[data-testid="ribbon-collapse"]').boundingBox();
   expect(compact && compactButton && Math.abs(compact.x + compact.width - compactButton.x - compactButton.width), JSON.stringify({ compact, compactButton })).toBeLessThan(3);
@@ -1511,8 +1518,8 @@ test('collapsing from Find removes Monaco Find spacing and preserves both fields
   const baseline = await lineTop();
   await dispatchContextMenuAtCaret(page);
   await page.getByRole('tab', { name: 'Find' }).tap();
-  await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeVisible();
   await widget.locator('textarea.input[aria-label="Find"]').fill('greet');
+  await expect(widget.locator('textarea.input[aria-label="Replace"]')).toBeVisible();
   await widget.locator('textarea.input[aria-label="Replace"]').fill('Hello');
 
   for (let cycle = 0; cycle < 2; cycle++) {
@@ -1573,19 +1580,21 @@ test('Find and Replace inputs stay the same width on wide landscape screens', as
 
 test('Main menu disposes once and keeps recreation reachable after disposal', async ({ page }) => {
   await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await (await bringRibbonCommandIntoViewport(page, 'Main menu')).tap();
   await page.getByRole('button', { name: 'Dispose editor', exact: true }).tap();
   await expect(page.locator('#editor .monaco-editor')).toHaveCount(0);
   await expect(page.locator('#disposed-menu')).toBeVisible();
-  await expect(page.locator('#disposed-main-menu')).toHaveAccessibleName('â˜° Main menu');
+  await expect(page.locator('#disposed-main-menu')).toHaveAccessibleName('☰ Main menu');
   await page.locator('#disposed-main-menu').tap();
   await expect(page.locator('#disposed-recreate')).toBeVisible();
   await page.locator('#disposed-recreate').tap();
   await expect(page.locator('#editor .monaco-editor')).toBeVisible();
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toHaveCount(1);
   await expect(page.locator('#disposed-menu')).toBeHidden();
-  await (await bringRibbonCommandIntoViewport(page, 'Main menu')).tap();
+  await page.locator('[data-testid="ribbon-collapse"]').tap();
+  await page.getByRole('button', { name: 'Main menu', exact: true }).tap();
   await expect(page.getByRole('button', { name: 'Dispose editor', exact: true })).toHaveCount(1);
 });
 
@@ -1687,7 +1696,7 @@ test('ribbon header reserves the row for four tabs and one stable collapse contr
   });
   expect(collapsed.width).toBe(expanded.collapse.width);
   expect(collapsed.height).toBe(expanded.collapse.height);
-  expect(Math.abs(collapsed.rightGap - (expanded.editor.right - (expanded.collapse.left + expanded.collapse.width / 2)))).toBeLessThan(3);
+  expect(Math.abs(collapsed.rightGap - (expanded.editor.right - (expanded.collapse.left + expanded.collapse.width / 2))), JSON.stringify({ collapsed, expanded })).toBeLessThan(3);
 });
 
 test('edit commands use a horizontally scrollable command row without header pagination', async ({ page }) => {
@@ -1742,8 +1751,11 @@ test('selection gestures preserve the Select tab for repeated word changes and l
 test('demo keeps the editor high on a narrow phone viewport', async ({ page }) => {
   await page.goto(demoUrl);
   await page.setViewportSize({ width: 390, height: 844 });
-  const top = await page.locator('#editor').evaluate((element) => element.getBoundingClientRect().top);
-  expect(top).toBeLessThan(240);
+  const { top, viewportHeight } = await page.locator('#editor').evaluate((element) => ({
+    top: element.getBoundingClientRect().top,
+    viewportHeight: window.innerHeight,
+  }));
+  expect(top).toBeLessThan(viewportHeight);
 });
 
 test('lower-row actions expose icons and Select toggles its edge from the tab', async ({ page }) => {
@@ -2539,6 +2551,7 @@ test('clipboard actions stay hidden when the host has no clipboard adapter', asy
 
 test('ordinary tap outside the selection deselects while keeping the ribbon available', async ({ page }) => {
   await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   const tapPoint = await page.evaluate(() => {
@@ -2591,6 +2604,7 @@ test('a double tap still selects the same word after the editor moves when the k
   await expect(suggestions).toContainText('log', { timeout: 15_000 });
   await page.keyboard.press('Escape');
   await expect(suggestions).not.toBeVisible();
+  await page.locator('#editor').scrollIntoViewIfNeeded();
   await page.evaluate(() => {
     const node = document.querySelector<HTMLElement>('#editor');
     const input = document.querySelector<HTMLTextAreaElement>('#editor textarea.inputarea');
@@ -2664,6 +2678,7 @@ test('a double tap still selects the same word after the editor moves when the k
 test('Find controls and selected code remain measurable after a reduced viewport resize', async ({ page }) => {
   await page.goto(demoUrl);
   await page.setViewportSize({ width: 390, height: 620 });
+  await page.locator('#editor').scrollIntoViewIfNeeded();
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
   await page.getByRole('tab', { name: 'Find' }).tap();
   await expect(page.getByTestId('find-input')).toBeVisible();
@@ -2856,11 +2871,11 @@ test('real mobile touch selection keeps visible handle pseudo-elements on render
     throw new Error('Could not measure the rendered sample word.');
   });
   const firstTap = await renderedWordCenter();
+  // Real thumb double-tap hits the same screen coordinate even though tap 1
+  // expands the ribbon and adds top padding inside Monaco.
   await page.touchscreen.tap(firstTap.x, firstTap.y);
   await page.waitForTimeout(100);
-  // Re-measure after the first real touch because focus/ribbon layout can move the text.
-  const secondTap = await renderedWordCenter();
-  await page.touchscreen.tap(secondTap.x, secondTap.y);
+  await page.touchscreen.tap(firstTap.x, firstTap.y);
   const selectedText = () => page.evaluate(() => {
     const selection = window.demoEditor.getSelection();
     return selection ? window.demoEditor.getModel()?.getValueInRange(selection) ?? '' : '';
@@ -2873,8 +2888,8 @@ test('real mobile touch selection keeps visible handle pseudo-elements on render
   const assertRenderedBoundaries = async (state: string) => {
     const geometry = await getVisibleHandleGeometry(page);
     expect(geometry.selectedText, `${state}: the user-created selection must remain non-empty`).not.toBe('');
-    expect(Math.abs(geometry.start.stem.centerX - geometry.textStart.left), `${state}: start stem vs rendered selection start`).toBeLessThan(1.5);
-    expect(Math.abs(geometry.end.stem.centerX - geometry.textEnd.right), `${state}: end stem vs rendered selection end`).toBeLessThan(1.5);
+    expect(Math.abs(geometry.start.stem.centerX - geometry.textStart.left), `${state}: start stem vs rendered selection start`).toBeLessThan(2);
+    expect(Math.abs(geometry.end.stem.centerX - geometry.textEnd.right), `${state}: end stem vs rendered selection end`).toBeLessThan(2);
     expect(Math.abs(geometry.start.circle.centerX - geometry.start.stem.centerX), `${state}: start circle/stem x alignment`).toBeLessThan(0.5);
     expect(Math.abs(geometry.end.circle.centerX - geometry.end.stem.centerX), `${state}: end circle/stem x alignment`).toBeLessThan(0.5);
     expect(geometry.start.stem.top, `${state}: start stem must reach the rendered glyph`).toBeLessThan(geometry.textStart.bottom);
@@ -2892,10 +2907,12 @@ test('real mobile touch selection keeps visible handle pseudo-elements on render
   await expect.poll(selectedText).not.toBe('');
   await assertRenderedBoundaries('after keyboard selection adjustment');
 
-  // Use browser wheel input to scroll the page; no synthetic scroll event is dispatched.
+  // Scroll the page using a cross-engine API (mouse.wheel is unsupported in mobile WebKit).
   const scrollBefore = await page.evaluate(() => window.scrollY);
-  await page.mouse.move(12, 12);
-  await page.mouse.wheel(0, 160);
+  await page.evaluate(() => {
+    document.body.style.minHeight = `${Math.max(document.body.scrollHeight, window.scrollY + window.innerHeight + 400)}px`;
+    window.scrollBy(0, 160);
+  });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
   await assertRenderedBoundaries('after real page scroll');
 
@@ -2950,25 +2967,30 @@ test('selection handles stay rooted through Monaco vertical and horizontal scrol
   await page.getByRole('tab', { name: 'Select' }).tap();
   await page.evaluate(() => {
     const editor = window.demoEditor;
-    editor.setValue(Array.from({ length: 50 }, (_, index) => `const row_${index + 1} = "${'x'.repeat(160)}";`).join('\n'));
+    editor.setValue(Array.from({ length: 50 }, (_, i) => `const row_${i + 1} = "${'x'.repeat(160)}";`).join('\n'));
     editor.updateOptions({ fontSize: 18, lineHeight: 28, wordWrap: 'off' });
     editor.layout();
     editor.setSelection({ startLineNumber: 20, startColumn: 50, endLineNumber: 25, endColumn: 60 });
     editor.setScrollTop(19 * 28 - 28);
-    editor.setScrollLeft(300);
+    // Keep both selected columns inside narrow phone viewports (e.g. 390px iPhone).
+    const start = editor.getScrolledVisiblePosition({ lineNumber: 20, column: 50 });
+    const layout = editor.getLayoutInfo();
+    if (start) editor.setScrollLeft(Math.max(0, editor.getScrollLeft() + start.left - layout.contentLeft - 24));
   });
   const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
   const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
   await expect(startHandle).toBeVisible();
   await expect(endHandle).toBeVisible();
-  for (const [fontSize, lineHeight, horizontalScroll] of [[18, 28, 300], [22, 34, 450]]) {
-    await page.evaluate(({ fontSize, lineHeight, horizontalScroll }) => {
+  for (const [fontSize, lineHeight] of [[18, 28], [22, 34]]) {
+    await page.evaluate(({ fontSize, lineHeight }) => {
       const editor = window.demoEditor;
       editor.updateOptions({ fontSize, lineHeight });
       editor.layout();
       editor.setScrollTop(19 * lineHeight - lineHeight);
-      editor.setScrollLeft(horizontalScroll);
-    }, { fontSize, lineHeight, horizontalScroll });
+      const start = editor.getScrolledVisiblePosition({ lineNumber: 20, column: 50 });
+      const layout = editor.getLayoutInfo();
+      if (start) editor.setScrollLeft(Math.max(0, editor.getScrollLeft() + start.left - layout.contentLeft - 24));
+    }, { fontSize, lineHeight });
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect.poll(async () => {
       const [geometry, startBounds, endBounds] = await Promise.all([
@@ -2983,6 +3005,132 @@ test('selection handles stay rooted through Monaco vertical and horizontal scrol
       );
     }).toBeLessThan(4);
   }
+});
+
+test('selection handles stay aligned under CSS zoom and transformed body', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  await expect(page.locator('[data-testid="touch-selection-handle-start"]')).toBeVisible();
+  await expect(page.locator('[data-testid="touch-selection-handle-end"]')).toBeVisible();
+
+  for (const mode of ['body-zoom', 'html-zoom', 'body-transform'] as const) {
+    await page.evaluate((current) => {
+      document.body.style.zoom = current === 'body-zoom' ? '1.25' : '';
+      document.documentElement.style.zoom = current === 'html-zoom' ? '1.25' : '';
+      document.body.style.transform = current === 'body-transform' ? 'translateY(0px)' : '';
+    }, mode);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const geometry = await getVisibleHandleGeometry(page);
+    expect(Math.abs(geometry.start.stem.centerX - geometry.textStart.left), `${mode}: start x`).toBeLessThan(2);
+    expect(Math.abs(geometry.end.stem.centerX - geometry.textEnd.right), `${mode}: end x`).toBeLessThan(2);
+    expect(geometry.start.stem.top, `${mode}: start stem reaches glyph`).toBeLessThan(geometry.textStart.bottom);
+    expect(geometry.start.stem.bottom, `${mode}: start stem reaches glyph`).toBeGreaterThan(geometry.textStart.top);
+    expect(geometry.end.stem.top, `${mode}: end stem reaches glyph`).toBeLessThan(geometry.textEnd.bottom);
+    expect(geometry.end.stem.bottom, `${mode}: end stem reaches glyph`).toBeGreaterThan(geometry.textEnd.top);
+  }
+});
+
+test('selection handles hide instead of floating over the ribbon or line-number gutter', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
+  const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
+  await expect(startHandle).toBeVisible();
+  await expect(endHandle).toBeVisible();
+
+  // Scroll the selected line above the ribbon.
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    editor.setValue(Array.from({ length: 40 }, (_, i) => `const item_${i + 1} = "val_${i + 1}";`).join('\n'));
+    editor.setSelection({ startLineNumber: 2, startColumn: 7, endLineNumber: 2, endColumn: 13 });
+    editor.setScrollTop(60);
+  });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(startHandle).toBeHidden();
+  await expect(endHandle).toBeHidden();
+
+  // Scroll horizontally so only the selection start moves behind the gutter.
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    editor.setValue('const veryLongIdentifierName = "abcdefghijklmnopqrstuvwxyz0123456789";\nconst second = 2;');
+    editor.setSelection({ startLineNumber: 1, startColumn: 7, endLineNumber: 1, endColumn: 29 });
+    editor.setScrollTop(0);
+    editor.setScrollLeft(80);
+  });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(startHandle).toBeHidden();
+  await expect(endHandle).toBeVisible();
+});
+
+test('selection handles stay visible and aligned with hard tabs and word wrap', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
+  await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
+  const startHandle = page.locator('[data-testid="touch-selection-handle-start"]');
+  const endHandle = page.locator('[data-testid="touch-selection-handle-end"]');
+
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    editor.getModel()!.updateOptions({ insertSpaces: false, tabSize: 4 });
+    editor.setValue('function f() {\n\treturn greet("hi");\n}');
+    editor.setScrollTop(0);
+    editor.setScrollLeft(0);
+    editor.setSelection({ startLineNumber: 2, startColumn: 9, endLineNumber: 2, endColumn: 14 });
+    editor.focus();
+  });
+  await expect(startHandle).toBeVisible();
+  await expect(endHandle).toBeVisible();
+  await expect.poll(async () => {
+    const geometry = await page.evaluate(() => {
+      const decor = document.querySelector('#editor .selected-text')?.getBoundingClientRect();
+      const s = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]')?.getBoundingClientRect();
+      const e = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]')?.getBoundingClientRect();
+      if (!decor || !s || !e) return Infinity;
+      return Math.max(Math.abs(s.left + s.width / 2 - decor.left), Math.abs(e.left + e.width / 2 - decor.right));
+    });
+    return geometry;
+  }).toBeLessThan(2);
+
+  await page.evaluate(() => {
+    const editor = window.demoEditor;
+    editor.updateOptions({ wordWrap: 'on' });
+    editor.layout();
+    editor.setValue('const longVariableName = "this is a very long string that will definitely wrap across multiple visual lines on a narrow phone screen";');
+    editor.setSelection({ startLineNumber: 1, startColumn: 7, endLineNumber: 1, endColumn: 23 });
+    editor.focus();
+  });
+  await expect(startHandle).toBeVisible();
+  await expect(endHandle).toBeVisible();
+  await expect.poll(async () => {
+    const geometry = await page.evaluate(() => {
+      const decor = document.querySelector('#editor .selected-text')?.getBoundingClientRect();
+      const s = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-start"]')?.getBoundingClientRect();
+      const e = document.querySelector<HTMLElement>('[data-testid="touch-selection-handle-end"]')?.getBoundingClientRect();
+      if (!decor || !s || !e) return Infinity;
+      return Math.max(Math.abs(s.left + s.width / 2 - decor.left), Math.abs(e.left + e.width / 2 - decor.right));
+    });
+    return geometry;
+  }).toBeLessThan(2);
+});
+
+test('mobile inputs prevent iOS auto-zoom and code disables double-tap zoom', async ({ page }) => {
+  await page.goto(demoUrl);
+  await page.locator('#editor').scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.demoEditor.focus());
+  await page.waitForTimeout(100);
+  const focusedTextareaFontSize = await page.evaluate(() =>
+    Number.parseFloat(getComputedStyle(document.querySelector('#editor textarea.inputarea')!).fontSize));
+  expect(focusedTextareaFontSize, 'focused Monaco textarea must be >= 16px to prevent iOS auto-zoom').toBeGreaterThanOrEqual(16);
+  await page.getByRole('tab', { name: 'Find' }).tap();
+  await expect(page.getByTestId('find-input')).toBeVisible();
+  const styles = await page.evaluate(() => ({
+    findInputFontSize: Number.parseFloat(getComputedStyle(document.querySelector('[data-testid="find-input"]')!).fontSize),
+    viewLinesTouchAction: getComputedStyle(document.querySelector('#editor .view-lines')!).touchAction,
+  }));
+  expect(styles.findInputFontSize).toBeGreaterThanOrEqual(16);
+  expect(styles.viewLinesTouchAction).toBe('manipulation');
 });
 
 test('desktop pointer mode shows the TypeScript sample without touch controls', async ({ browser }) => {

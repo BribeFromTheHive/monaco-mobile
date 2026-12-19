@@ -119,6 +119,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     if (!node) return { dispose() {}, refresh() {}, showRibbon() {} };
 
     const ribbonHost = node.parentElement ?? node;
+    const handleHost = node.querySelector<HTMLElement>('.overflow-guard') ?? node;
+    node.dataset.monacoMobile = 'true';
     const isEditable = () => options.editable ?? !editor.getRawOptions().readOnly;
     const clipboard = options.clipboard ?? (typeof navigator !== 'undefined' ? navigator.clipboard : undefined);
     const configuredActions = options.actions ?? defaultActions;
@@ -129,6 +131,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     touchMenu.dataset.testid = 'touch-editing-ribbon';
     const themeClass = node.classList.contains('vs-dark') ? 'monaco-mobile-dark' : 'monaco-mobile-light';
     touchMenu.classList.add(themeClass);
+    const handleLayer = document.createElement('div');
+    handleLayer.className = 'touch-selection-handles';
+    handleLayer.setAttribute('aria-hidden', 'false');
     const handles = {} as Record<'start' | 'end', HTMLButtonElement>;
     for (const edge of ['start', 'end'] as const) {
         const handle = document.createElement('button');
@@ -145,6 +150,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     let gesture: Gesture | null = null;
     let pendingTouchSelection: Selection | undefined;
     let tapSequence: { position: MonacoMobilePosition; at: number; count: number } | null = null;
+    let ribbonExpandTap: { x: number; y: number; position: MonacoMobilePosition; at: number } | null = null;
+    let suppressRibbonClickUntil = 0;
     let drag: Drag | null = null;
     let menuAnchor: { x: number; y: number; position: MonacoMobilePosition } | null = null;
     let ribbonMode: MonacoMobileRibbonMode = 'edit';
@@ -208,14 +215,28 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         handlesVisible = visible;
         if (!visible) {
             for (const handle of Object.values(handles)) { handle.style.display = 'none'; handle.remove(); }
+            handleLayer.remove();
         } else {
-            for (const handle of Object.values(handles)) if (!handle.isConnected) document.body.appendChild(handle);
+            if (!handleLayer.isConnected) handleHost.appendChild(handleLayer);
+            for (const handle of Object.values(handles)) if (!handle.isConnected) handleLayer.appendChild(handle);
             updateHandles();
         }
     };
     const getPosition = (x: number, y: number): MonacoMobilePosition | undefined => {
-        const position = editor.getTargetAtClientPoint(x, y)?.position;
-        return position ? { lineNumber: position.lineNumber, column: position.column } : undefined;
+        const hadStart = handles.start.style.visibility;
+        const hadEnd = handles.end.style.visibility;
+        // Transparent 44px handle buttons overlap adjacent glyph cells. Hide them
+        // synchronously during hit-testing so taps, context menus, and handle drags
+        // resolve the text beneath the pointer instead of returning null.
+        handles.start.style.visibility = 'hidden';
+        handles.end.style.visibility = 'hidden';
+        try {
+            const position = editor.getTargetAtClientPoint(x, y)?.position;
+            return position ? { lineNumber: position.lineNumber, column: position.column } : undefined;
+        } finally {
+            handles.start.style.visibility = hadStart;
+            handles.end.style.visibility = hadEnd;
+        }
     };
     const rememberFindHistory = (kind: 'find' | 'replace', value: string) => {
         const history = kind === 'find' ? findHistory : replaceHistory;
@@ -1263,56 +1284,6 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             ? { lineNumber: selection.startLineNumber, column: selection.startColumn }
             : { lineNumber: selection.endLineNumber, column: selection.endColumn };
     };
-    const renderedPosition = (position: MonacoMobilePosition, edge: 'start' | 'end') => {
-        const model = editor.getModel();
-        const visible = editor.getScrolledVisiblePosition(position);
-        if (!model || !visible) return null;
-        const lineText = model.getLineContent(position.lineNumber);
-        const candidates = [...node.querySelectorAll<HTMLElement>('.view-line')]
-            .filter((line) => (line.textContent ?? '').replace(/\u00a0/g, ' ') === lineText);
-        if (!candidates.length) return null;
-        const editorBounds = node.getBoundingClientRect();
-        const scaleY = node.offsetHeight ? editorBounds.height / node.offsetHeight : 1;
-        const expectedTop = editorBounds.top + visible.top * scaleY;
-        const line = candidates.reduce((nearest, candidate) =>
-            Math.abs(candidate.getBoundingClientRect().top - expectedTop) < Math.abs(nearest.getBoundingClientRect().top - expectedTop)
-                ? candidate : nearest);
-        const textNodes: Text[] = [];
-        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
-        const index = edge === 'start' ? position.column - 1 : position.column - 2;
-        let offset = 0;
-        let character: DOMRect | null = null;
-        for (const text of textNodes) {
-            const length = text.data.length;
-            if (index >= offset && index < offset + length) {
-                const range = document.createRange();
-                range.setStart(text, index - offset);
-                range.setEnd(text, index - offset + 1);
-                character = range.getBoundingClientRect();
-                break;
-            }
-            offset += length;
-        }
-        if (!character) {
-            const atLineStart = edge === 'end' && position.column === 1;
-            if (!textNodes.length) {
-                const bounds = line.getBoundingClientRect();
-                const editorBounds = node.getBoundingClientRect();
-                const scaleX = node.offsetWidth ? editorBounds.width / node.offsetWidth : 1;
-                return { x: editorBounds.left + visible.left * scaleX, top: bounds.top, bottom: bounds.bottom, height: bounds.height };
-            }
-            const atLineEnd = !atLineStart && (edge === 'end' || index >= offset);
-            const text = atLineEnd ? textNodes[textNodes.length - 1] : textNodes[0];
-            const range = document.createRange();
-            const at = atLineEnd ? text.length : 0;
-            range.setStart(text, at);
-            range.setEnd(text, at);
-            character = range.getBoundingClientRect();
-        }
-        const bounds = line.getBoundingClientRect();
-        return { x: edge === 'start' ? character.left : character.right, top: bounds.top, bottom: bounds.bottom, height: bounds.height };
-    };
     const updateHandles = () => {
         if (disposed) return;
         const selection = editor.getSelection();
@@ -1320,17 +1291,30 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             if (handlesVisible) showHandles(false);
             return;
         }
+        const layout = editor.getLayoutInfo();
+        const hidden = manuallyHidden || autoHidden;
+        const visibleTop = hidden ? 0 : Math.max(compactRibbonHeight, Math.ceil(touchMenu.offsetHeight || measuredRibbonInset));
+        handleLayer.style.top = `${visibleTop}px`;
         for (const edge of ['start', 'end'] as const) {
             const position = getHandleModelPosition(edge);
-            const point = position && renderedPosition(position, edge);
+            const point = position && editor.getScrolledVisiblePosition(position);
             const handle = handles[edge];
             if (!point || !handle.isConnected) { handle.style.display = 'none'; continue; }
+            const lineTop = point.top;
+            const lineBottom = point.top + point.height;
+            const inHorizontalBounds = point.left >= layout.contentLeft - 0.5 && point.left <= layout.width + 0.5;
+            const inVerticalBounds = edge === 'start'
+                ? lineTop >= visibleTop - 0.5 && lineTop < layout.height
+                : lineBottom > visibleTop && lineBottom <= layout.height + 0.5;
+            if (!inHorizontalBounds || !inVerticalBounds) { handle.style.display = 'none'; continue; }
             handle.classList.toggle('touch-selection-handle-start', edge === 'start');
             handle.classList.toggle('touch-selection-handle-end', edge === 'end');
             handle.style.display = 'block';
-            handle.style.left = `${point.x - handle.offsetWidth / 2}px`;
+            const handleWidth = handle.offsetWidth || 44;
+            handle.style.left = `${point.left - handleWidth / 2}px`;
             handle.style.setProperty('--selection-line-height', `${point.height}px`);
-            handle.style.top = `${edge === 'start' ? point.top - 17 : point.bottom - 5}px`;
+            const localTop = edge === 'start' ? lineTop - 17 : lineBottom - 5;
+            handle.style.top = `${localTop - visibleTop}px`;
         }
     };
     const refreshMenuForSelection = () => {
@@ -1467,6 +1451,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         if (!gesture || !touch) return;
         if (Math.hypot(touch.clientX - gesture.x, touch.clientY - gesture.y) > 10) {
             gesture.moved = true;
+            ribbonExpandTap = null;
             window.clearTimeout(gesture.timer);
         }
     };
@@ -1486,17 +1471,37 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         const touch = event.changedTouches[0];
         if (!touch || Math.hypot(touch.clientX - current.x, touch.clientY - current.y) > 10) return;
         if (current.moved) return;
+        const wasAutoHidden = autoHidden;
         if (!current.longPressed) focusEditor();
         if (current.longPressed || !current.position) return;
         const now = Date.now();
         const previous = tapSequence;
         const model = editor.getModel();
+        const expandMatch = ribbonExpandTap && now - ribbonExpandTap.at < 600
+            && Math.hypot(touch.clientX - ribbonExpandTap.x, touch.clientY - ribbonExpandTap.y) <= 28
+            ? ribbonExpandTap : null;
+        if (expandMatch) {
+            ribbonExpandTap = null;
+            requestAnimationFrame(() => {
+                selectWord(expandMatch.position);
+                openMenuAfter(expandMatch.position, expandMatch.x, expandMatch.y);
+            });
+            tapSequence = { position: expandMatch.position, at: now, count: 2 };
+            return;
+        }
         const previousWord = previous && model?.getWordAtPosition(previous.position);
         const currentWord = model?.getWordAtPosition(current.position);
         const same = previous && now - previous.at < 600 && previousWord && currentWord
             && previous.position.lineNumber === current.position.lineNumber
             && previousWord.startColumn === currentWord.startColumn && previousWord.endColumn === currentWord.endColumn;
         const count = same ? previous.count + 1 : 1;
+        if (count === 1 && wasAutoHidden && currentWord) {
+            // Focus will expand the ribbon and add top padding, shifting the
+            // tapped word downward before the second tap of a double-tap lands.
+            ribbonExpandTap = { x: touch.clientX, y: touch.clientY, position: current.position, at: now };
+        } else {
+            ribbonExpandTap = null;
+        }
         const selection = current.initialSelection ?? editor.getSelection();
         if (selection && !selection.isEmpty() && !inside(current.position, selection)) {
             if (currentWord) {
@@ -1732,24 +1737,57 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         renderMenu();
         updateRibbonLayout();
     };
+    const matchingRibbonExpandTap = (x: number, y: number) =>
+        ribbonExpandTap && Date.now() - ribbonExpandTap.at < 600
+        && Math.hypot(x - ribbonExpandTap.x, y - ribbonExpandTap.y) <= 28
+            ? ribbonExpandTap : null;
+    const completeRibbonExpandTap = (match: NonNullable<typeof ribbonExpandTap>, event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        ribbonExpandTap = null;
+        suppressRibbonClickUntil = Date.now() + 450;
+        tapSequence = { position: match.position, at: Date.now(), count: 2 };
+        requestAnimationFrame(() => {
+            selectWord(match.position);
+            openMenuAfter(match.position, match.x, match.y);
+        });
+    };
     const onRibbonPointerDownCapture = (event: PointerEvent) => {
+        if (matchingRibbonExpandTap(event.clientX, event.clientY)) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            return;
+        }
         if ((event.target instanceof Element) && event.target.closest('[data-testid="ribbon-collapse"]')) return;
         onRibbonPointerDown();
     };
+    const onRibbonPointerUpCapture = (event: PointerEvent) => {
+        const match = matchingRibbonExpandTap(event.clientX, event.clientY);
+        if (match) completeRibbonExpandTap(match, event);
+    };
+    const onRibbonTouchEndCapture = (event: TouchEvent) => {
+        const touch = event.changedTouches[0];
+        const match = touch && matchingRibbonExpandTap(touch.clientX, touch.clientY);
+        if (match) completeRibbonExpandTap(match, event);
+    };
+    const onRibbonClickCapture = (event: MouseEvent) => {
+        if (Date.now() < suppressRibbonClickUntil) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.stopImmediatePropagation();
+            return;
+        }
+        const match = matchingRibbonExpandTap(event.clientX, event.clientY);
+        if (match) completeRibbonExpandTap(match, event);
+    };
     let viewportRefreshFrame = 0;
     let handleScrollRefreshFrame = 0;
-    // Measure the rendered text after editor scroll has settled; page and
-    // nested-container scroll can be measured synchronously from live DOM rects.
+    // Handles are rooted in the editor's own coordinate space, so Monaco scroll
+    // updates them directly from getScrolledVisiblePosition without DOM lag.
     const onScrollPositionChange = () => updateHandles();
-    const onEditorScroll = () => {
-        window.cancelAnimationFrame(handleScrollRefreshFrame);
-        handleScrollRefreshFrame = window.requestAnimationFrame(() => {
-            handleScrollRefreshFrame = window.requestAnimationFrame(() => {
-                handleScrollRefreshFrame = 0;
-                updateHandles();
-            });
-        });
-    };
+    const onEditorScroll = () => updateHandles();
     const onViewportChange = () => {
         window.cancelAnimationFrame(viewportRefreshFrame);
         viewportRefreshFrame = window.requestAnimationFrame(() => {
@@ -1808,6 +1846,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     document.addEventListener('focusin', onDocumentFocusIn, true);
     touchMenu.addEventListener('focusout', onDocumentFocusOut);
     touchMenu.addEventListener('pointerdown', onRibbonPointerDownCapture, true);
+    touchMenu.addEventListener('pointerup', onRibbonPointerUpCapture, true);
+    touchMenu.addEventListener('touchend', onRibbonTouchEndCapture, true);
+    touchMenu.addEventListener('click', onRibbonClickCapture, true);
     node.addEventListener('keydown', onMobileFindKey, true);
     editor.addOverlayWidget(ribbonWidget);
     renderMenu();
@@ -1844,6 +1885,9 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         document.removeEventListener('focusin', onDocumentFocusIn, true);
         touchMenu.removeEventListener('focusout', onDocumentFocusOut);
         touchMenu.removeEventListener('pointerdown', onRibbonPointerDownCapture, true);
+        touchMenu.removeEventListener('pointerup', onRibbonPointerUpCapture, true);
+        touchMenu.removeEventListener('touchend', onRibbonTouchEndCapture, true);
+        touchMenu.removeEventListener('click', onRibbonClickCapture, true);
         node.removeEventListener('keydown', onMobileFindKey, true);
         window.removeEventListener('resize', onViewportChange);
         window.removeEventListener('scroll', onViewportChange, true);
@@ -1861,6 +1905,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         touchMenu.remove();
         handles.start.remove();
         handles.end.remove();
+        handleLayer.remove();
+        delete node.dataset.monacoMobile;
         attachedEditors.delete(editor);
     };
     editor.onDidDispose(dispose);

@@ -1,13 +1,31 @@
+.touch-selection-handles {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
 .touch-selection-handle {
-  position: fixed;
-  z-index: 2147483646;
+  position: absolute;
+  z-index: 1;
   width: 44px;
   height: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
+  pointer-events: auto;
   touch-action: none;
+}
+[data-monaco-mobile="true"] .view-lines,
+[data-monaco-mobile="true"] .lines-content {
+  touch-action: manipulation;
+}
+.monaco-editor[data-monaco-mobile="true"] textarea.inputarea,
+.monaco-editor[data-monaco-mobile="true"] textarea.inputarea:focus,
+.monaco-editor[data-monaco-mobile="true"] textarea.inputarea.ime-input,
+.monaco-editor.focused[data-monaco-mobile="true"] textarea.inputarea {
+  font-size: 16px !important;
 }
 .touch-selection-handle::before {
   position: absolute;
@@ -471,6 +489,7 @@
   background: var(--monaco-mobile-background);
   color: var(--monaco-mobile-foreground);
   font: inherit;
+  font-size: 16px;
   line-height: 18px;
 }
 .monaco-mobile-find-field > .monaco-mobile-find-input { flex: 1 1 auto; width: 100%; min-width: 0; padding-right: 34px; }
