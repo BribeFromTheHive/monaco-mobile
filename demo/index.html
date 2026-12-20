@@ -69,7 +69,14 @@
             <button type="button" class="try-example" data-open-example="find">Load Find sample <span aria-hidden="true">→</span></button>
           </div>
           <section class="editor-card" data-editor-card aria-label="Interactive demo">
-            <label class="mode-switch"><span>Monaco / Monaco Mobile</span><input id="mobile-mode" type="checkbox" checked /><span class="mode-switch-state">Monaco Mobile</span></label>
+            <div class="editor-controls">
+              <label class="mode-switch"><span>Monaco / Monaco Mobile</span><input id="mobile-mode" type="checkbox" checked /><span class="mode-switch-state">Monaco Mobile</span></label>
+              <aside class="phone-qr" aria-label="Open the live demo on a phone">
+                <img src="./phone-qr.png" width="96" height="96" alt="QR code linking to https://bribefromthehive.github.io/monaco-mobile/" />
+                <span>Try on your phone</span>
+                <a href="https://bribefromthehive.github.io/monaco-mobile/" aria-label="Open Monaco Mobile demo on a phone">Open demo link</a>
+              </aside>
+            </div>
             <p class="compare-task">Try it: double-tap an identifier, adjust its range, then find another occurrence.</p>
             <div class="editor-card-bar"><div><span class="live-dot"></span><span class="editor-context">TypeScript sample</span></div><span class="preview-label">LIVE PREVIEW</span></div>
             <div id="editor"></div>
