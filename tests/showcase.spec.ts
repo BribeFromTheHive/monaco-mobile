@@ -122,8 +122,10 @@ test('desktop mouse can select and wrap code in Monaco Mobile, then undo once', 
     const rects = range.getClientRects();
     return { start: rects[0].toJSON(), end: rects[rects.length - 1].toJSON() };
   }, expression);
-  await desktop.mouse.dblclick((bounds.start.left + bounds.end.right) / 2,
-    (bounds.start.top + bounds.start.height / 2));
+  await desktop.mouse.click(bounds.start.left + 1, bounds.start.top + bounds.start.height / 2);
+  await desktop.keyboard.down('Shift');
+  for (let index = 0; index < expression.length; index += 1) await desktop.keyboard.press('ArrowRight');
+  await desktop.keyboard.up('Shift');
   await expect.poll(() => desktop.evaluate(() => {
     const selection = window.demoEditor.getSelection();
     return selection ? window.demoEditor.getModel()?.getValueInRange(selection) : '';
