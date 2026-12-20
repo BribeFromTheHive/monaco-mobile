@@ -482,9 +482,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     const ribbonWidget: monacoEditor.IOverlayWidget = {
         getId: () => 'monaco-mobile.editingRibbon',
         getDomNode: () => touchMenu,
-        getPosition: () => ({ preference: manuallyHidden || autoHidden
-            ? topRightCornerPreference
-            : 2 as monacoEditor.OverlayWidgetPositionPreference }),
+        // The ribbon fills the editor width. Top-right alignment therefore
+        // starts it at the editor's left edge in Monaco 0.44+; TOP_CENTER
+        // subtracts half the widget width and pushes a full-width ribbon offscreen.
+        getPosition: () => ({ preference: topRightCornerPreference }),
     };
     const seedFindFromSelection = () => {
         const model = editor.getModel();
@@ -927,7 +928,10 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
             }
             for (const action of ['undo', 'redo'] as const) {
                 const undoRedoModel = editor.getModel() as unknown as { canUndo?: () => boolean; canRedo?: () => boolean } | null;
-                if (isEditable()) addButton(editRow, action === 'undo' ? 'Undo' : 'Redo', () => editor.trigger('monaco-mobile-ribbon', action, {}),
+                if (isEditable()) addButton(editRow, action === 'undo' ? 'Undo' : 'Redo', () => {
+                    editor.focus();
+                    editor.trigger('monaco-mobile-ribbon', action, {});
+                },
                     action === 'undo'
                         ? '<path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 5 5"/>'
                         : '<path d="m15 7 5 5-5 5M20 12H10a5 5 0 0 0-5 5"/>', 'command',

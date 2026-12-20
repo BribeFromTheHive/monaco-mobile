@@ -88,11 +88,11 @@ npm ci
 npm install --no-save --package-lock=false monaco-editor@0.44.0
 npm run build
 npm pack
-npm install --no-save --package-lock=false ./monaco-mobile-0.5.8.tgz
+npm install --no-save --package-lock=false ./monaco-mobile-0.5.9.tgz
 npm run test:consumer
 ```
 
-Change `0.44.0` to `0.52.0` or `0.58.0` to reproduce the other rows. The compatibility workflow prints the exact installed version and does not update the normal lockfile.
+Change `0.44.0` to `0.52.0` or `0.58.0` to reproduce the other rows. The compatibility workflow prints the exact installed version and does not update the normal lockfile. Full-width ribbon placement uses Monaco's top-right preference so it remains left-aligned while avoiding the offscreen shift from top-center placement.
 
 ## Selection replay coverage
 

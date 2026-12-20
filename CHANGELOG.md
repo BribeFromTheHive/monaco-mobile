@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.9
+
+### Desktop comparison and touch QR (#18, #19, #22)
+
+- [x] On touch phones/tablets, keep one Monaco Mobile editor and hide desktop-only views and QR navigation at initial load, including after widening the viewport.
+- [x] On desktop, provide Portrait, Landscape, and separate Plain Monaco views. Rotation preserves the mobile editor/model identity; Plain Monaco shares the model and is never attached to Monaco Mobile. Add mouse-selection/host-action/undo and view-lifecycle regressions.
+- [x] Add a high-contrast static QR code and accessible fallback link. Decode the PNG in tests and check desktop themes plus 390 px/1280 px visibility and overflow.
+
+### Selection replay (#20)
+
+- [x] Add a seeded touch replay with rendered selection/painted-stem checks and a 15 px injected-stem sensitivity check. Reproduce a stale tap-count issue after ribbon/outside interaction and reset the consecutive-tap state at those boundaries.
+- [ ] Full Chromium cross-state replay, independent touch drags of both handles, a native touch-pan, and real-device results remain unverified; README records why and the emulation boundary.
+
+### Monaco peer compatibility (#21)
+
+- [x] Add a packed-consumer CI matrix for Monaco 0.44.0, 0.52.0, and 0.58.0 with exact version reporting and no lockfile mutation during matrix installs.
+- [x] Consumer imports the package entry and stylesheet, mounts on an arbitrary-ID host, and checks touch selection, Find, host actions, disposal, and reattachment. Local Windows Playwright emulation passed on WebKit and Chromium for all three versions; physical devices are not represented.
+- [x] Fix the 0.44 overlay-position typing incompatibility with its top-right preference; because the widget fills editor width, this also keeps it left-aligned without the offscreen shift observed with top-center.
+
 ## 0.3.0
 
 ### Make the selection ribbon responsive and endpoint aware

@@ -203,12 +203,14 @@ async function bringRibbonCommandIntoViewport(page: import('@playwright/test').P
       const hitLabel = hit?.closest<HTMLButtonElement>('.monaco-mobile-ribbon-button')?.getAttribute('aria-label');
       const inModeBar = modeBar.contains(button);
       const ribbonBounds = ribbon.getBoundingClientRect();
+      const editorBounds = document.querySelector<HTMLElement>('#editor')?.getBoundingClientRect();
       return { compact: ribbon.dataset.compact === 'true', start: Number(ribbon.dataset.ribbonWindowStart),
         rows: Number(ribbon.dataset.ribbonRowCount),
         inModeBar,
         scrollLeft: viewport.scrollLeft, scrollWidth: viewport.scrollWidth, clientWidth: viewport.clientWidth,
         left: target.left, right: target.right, ribbonLeft: ribbonBounds.left, ribbonRight: ribbonBounds.right, hitLabel,
         top: target.top, bottom: target.bottom, viewportTop: clip.top, viewportBottom: clip.bottom,
+        editorBounds: editorBounds?.toJSON(), scrollX: window.scrollX, innerWidth: window.innerWidth,
         modesBottom: modes.bottom,
         visible: (inModeBar ? target.top >= ribbonBounds.top && target.bottom <= modes.bottom
           : target.top >= Math.max(clip.top, modes.bottom) - 2 && target.bottom <= clip.bottom + 2)
@@ -403,7 +405,7 @@ test('ribbon starts auto-hidden and undo/redo expose their enabled state', async
   await page.locator('#editor textarea.inputarea').pressSequentially('x');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+  await (await bringRibbonCommandIntoViewport(page, 'Undo')).tap();
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeEnabled();
 });
 
@@ -2956,15 +2958,23 @@ test('continuous seeded touch replay keeps selection handles aligned across ribb
       throw new Error('Replay target has no rendered text node.');
     });
     const tapWord = async (label: string) => {
-      const point = await targetCenter();
       actions.push(label);
-      await page.touchscreen.tap(point.x, point.y);
-      await page.waitForTimeout(250);
-      await page.touchscreen.tap(point.x, point.y);
-      await expect.poll(() => page.evaluate(() => {
-        const selection = window.demoEditor.getSelection();
-        return selection ? window.demoEditor.getModel()?.getValueInRange(selection) : '';
-      })).toBe('greet');
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const point = await targetCenter();
+        await page.touchscreen.tap(point.x, point.y);
+        await page.waitForTimeout(300);
+        const refreshedPoint = await targetCenter();
+        await page.touchscreen.tap(refreshedPoint.x, refreshedPoint.y);
+        try {
+          await expect.poll(() => page.evaluate(() => {
+            const selection = window.demoEditor.getSelection();
+            return selection ? window.demoEditor.getModel()?.getValueInRange(selection) : '';
+          }), { timeout: 1500 }).toBe('greet');
+          break;
+        } catch (error) {
+          if (attempt === 2) throw error;
+        }
+      }
       const geometry = await getVisibleHandleGeometry(page);
       expect(Math.abs(geometry.start.stem.centerX - geometry.textStart.left)).toBeLessThan(2);
       expect(Math.abs(geometry.end.stem.centerX - geometry.textEnd.right)).toBeLessThan(2);

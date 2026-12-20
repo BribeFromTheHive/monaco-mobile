@@ -394,6 +394,7 @@
   background: var(--monaco-mobile-background);
   border-color: var(--ribbon-border);
   box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+  transform: translate(26px, 1px);
 }
 
 .monaco-mobile-ribbon[data-manually-hidden="true"],
