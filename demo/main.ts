@@ -60,6 +60,9 @@ function showDisposedMenu() {
 
 function getMobileOptions() {
   return {
+    // The package intentionally defaults to touch-only. The demo's desktop
+    // comparison is explicit opt-in so its ribbon is usable with a mouse.
+    enabled: true,
     clipboard: {
       async readText() { return window.demoClipboard; },
       async writeText(text: string) { window.demoClipboard = text; },
