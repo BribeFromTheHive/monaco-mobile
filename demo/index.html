@@ -69,8 +69,13 @@
             <button type="button" class="try-example" data-open-example="find">Load Find sample <span aria-hidden="true">→</span></button>
           </div>
           <section class="editor-card" data-editor-card aria-label="Interactive demo">
-            <div class="editor-controls">
-              <label class="mode-switch"><span>Monaco / Monaco Mobile</span><input id="mobile-mode" type="checkbox" checked /><span class="mode-switch-state">Monaco Mobile</span></label>
+            <div class="editor-controls" aria-label="Editor preview controls">
+              <div class="view-switch" role="group" aria-label="Editor view">
+                <button type="button" data-view="portrait" aria-pressed="true">Portrait</button>
+                <button type="button" data-view="landscape" aria-pressed="false">Landscape</button>
+                <button type="button" data-view="plain" aria-pressed="false">Plain Monaco</button>
+                <button type="button" id="rotate-preview" aria-label="Rotate preview to landscape" title="Rotate preview">Rotate</button>
+              </div>
               <aside class="phone-qr" aria-label="Open the live demo on a phone">
                 <img src="./phone-qr.png" width="96" height="96" alt="QR code linking to https://bribefromthehive.github.io/monaco-mobile/" />
                 <span>Try on your phone</span>
@@ -79,7 +84,10 @@
             </div>
             <p class="compare-task">Try it: double-tap an identifier, adjust its range, then find another occurrence.</p>
             <div class="editor-card-bar"><div><span class="live-dot"></span><span class="editor-context">TypeScript sample</span></div><span class="preview-label">LIVE PREVIEW</span></div>
-            <div id="editor"></div>
+            <div class="editor-frame" data-orientation="portrait" data-view="portrait">
+              <div id="editor"></div>
+              <div id="plain-editor" aria-label="Plain Monaco editor" hidden></div>
+            </div>
             <div id="disposed-menu" hidden>
               <button id="disposed-main-menu" type="button" aria-expanded="false">☰ Main menu</button>
               <div id="disposed-actions" hidden><button id="disposed-recreate" type="button">Recreate editor</button></div>

@@ -3133,17 +3133,20 @@ test('mobile inputs prevent iOS auto-zoom and code disables double-tap zoom', as
   expect(styles.viewLinesTouchAction).toBe('manipulation');
 });
 
-test('desktop pointer mode shows the TypeScript sample without touch controls', async ({ browser }) => {
+test('desktop mouse mode enables the mobile ribbon without intercepting Monaco context menus', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: false });
   const desktop = await context.newPage();
   await desktop.goto(demoUrl);
-  await expect(desktop.locator('.monaco-editor')).toBeVisible();
+  await desktop.getByRole('button', { name: 'Plain Monaco' }).click();
+  await expect(desktop.locator('#plain-editor .monaco-editor')).toBeVisible();
   await expect.poll(() => desktop.evaluate(() => window.demoEditor.getModel()?.getLanguageId())).toBe('typescript');
-  const bounds = await desktop.locator('#editor .view-lines').boundingBox();
+  const bounds = await desktop.locator('#plain-editor .view-lines').boundingBox();
   if (!bounds) throw new Error('Editor surface is not visible');
   await desktop.mouse.click(bounds.x + 20, bounds.y + 20, { button: 'right' });
   await expect(desktop.locator('.context-view:visible')).toBeVisible();
   await expect(desktop.locator('[data-testid="touch-editing-ribbon"]')).toHaveCount(0);
+  await desktop.locator('[data-view="portrait"]').click();
+  await expect(desktop.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   await expect(desktop.locator('[data-testid^="touch-selection-handle-"]')).toHaveCount(0);
   await context.close();
 });

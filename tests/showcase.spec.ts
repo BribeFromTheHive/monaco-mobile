@@ -47,13 +47,40 @@ test('showcase tabs load their editor examples and both themes are available', a
   await expect(editorCard).toBeVisible();
 });
 
-test('Monaco mode switch detaches and restores controls without replacing the document', async ({ page }) => {
+test('touch devices keep one mobile editor and hide desktop comparison controls', async ({ page }) => {
   await page.goto(demoUrl);
-  const toggle = page.getByRole('checkbox', { name: 'Monaco / Monaco Mobile' });
+  await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+  await expect(page.locator('.view-switch')).toBeHidden();
+  await expect(page.locator('.phone-qr')).toBeHidden();
+  expect(await page.evaluate(() => ({ editors: window.demoEditorCreationCount, attachments: window.demoAttachmentCount,
+    plainEditors: window.demoPlainEditorCreationCount }))).toEqual({ editors: 1, attachments: 1, plainEditors: 0 });
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+  expect(await page.evaluate(() => window.demoEditorCreationCount)).toBe(1);
+});
+
+test('desktop rotates one mobile editor and keeps Plain Monaco independently unwrapped', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
+  const desktop = await context.newPage();
+  await desktop.goto(demoUrl);
+  await expect(desktop.getByRole('button', { name: 'Portrait' })).toBeVisible();
+  await expect(desktop.locator('[data-view="landscape"]')).toBeVisible();
+  const identity = await desktop.evaluate(() => ({ editorId: window.demoMobileEditor.getId(), model: window.demoMobileEditor.getModel()?.uri.toString(),
+    count: window.demoEditorCreationCount, attachments: window.demoAttachmentCount }));
   for (let index = 0; index < 5; index++) {
-    await toggle.tap();
-    if (index % 2 === 0) await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toHaveCount(0);
-    else await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => window.demoEditor.getValue())).toContain('greet');
+    await desktop.locator('#rotate-preview').click();
+    expect(await desktop.locator('.editor-frame').getAttribute('data-orientation')).toBe(index % 2 === 0 ? 'landscape' : 'portrait');
   }
+  expect(await desktop.evaluate(() => ({ editorId: window.demoMobileEditor.getId(), model: window.demoMobileEditor.getModel()?.uri.toString(),
+    count: window.demoEditorCreationCount, attachments: window.demoAttachmentCount }))).toEqual(identity);
+  await desktop.getByRole('button', { name: 'Plain Monaco' }).click();
+  await expect(desktop.locator('[data-testid="touch-editing-ribbon"]')).toHaveCount(0);
+  expect(await desktop.evaluate(() => ({ creations: window.demoEditorCreationCount, plain: window.demoPlainEditorCreationCount,
+    attachmentCount: window.demoAttachmentCount, shared: window.demoEditor.getModel() === window.demoMobileEditor.getModel() })))
+    .toEqual({ creations: 1, plain: 1, attachmentCount: 1, shared: true });
+  await desktop.locator('[data-view="portrait"]').click();
+  await expect(desktop.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
+  expect(await desktop.evaluate(() => ({ creations: window.demoEditorCreationCount, plain: window.demoPlainEditorCreationCount,
+    attachmentCount: window.demoAttachmentCount }))).toEqual({ creations: 1, plain: 1, attachmentCount: 2 });
+  await context.close();
 });

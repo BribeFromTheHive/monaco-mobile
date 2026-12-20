@@ -113,6 +113,10 @@ html[data-theme="dark"] .feature-shot img { filter: invert(.88) hue-rotate(180de
 
 .editor-card { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-raised); box-shadow: 0 8px 24px #00000012; }
 .editor-controls { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 54px; padding: 5px 12px; border-bottom: 1px solid var(--border); }
+.view-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.view-switch button { min-height: 36px; padding: 0 .65rem; border: 1px solid var(--border); border-radius: 7px; color: var(--ink-soft); background: var(--surface); cursor: pointer; font-size: .68rem; font-weight: 650; }
+.view-switch button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--surface-soft); }
+.view-switch button:disabled { opacity: .48; cursor: default; }
 .phone-qr { display: grid; grid-template-columns: 58px auto; grid-template-rows: auto auto; align-items: center; gap: 2px 7px; width: 184px; padding: 4px 7px; border: 1px solid #b7c5d3; border-radius: 8px; color: #17212d; background: #fff; font-size: .59rem; line-height: 1.25; text-align: left; }
 .phone-qr img { display: block; grid-row: 1 / span 2; width: 58px; height: 58px; image-rendering: pixelated; }
 .phone-qr a { color: #124e7c; text-decoration: underline; text-underline-offset: 2px; }
@@ -126,7 +130,15 @@ html[data-theme="dark"] .feature-shot img { filter: invert(.88) hue-rotate(180de
 .live-dot { flex: 0 0 auto; width: 6px; height: 6px; margin-right: .3rem; }
 .preview-label { color: var(--subtle); font: 700 .52rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; white-space: nowrap; }
 #editor { height: min(62vh, 570px); min-height: 350px; }
+#plain-editor { height: 390px; min-height: 350px; }
+#editor[hidden], #plain-editor[hidden] { display: none; }
+.editor-frame { width: 100%; margin: 0 auto; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-raised); }
+.editor-frame[data-view="plain"] { border-color: transparent; border-radius: 0; }
+.editor-frame[data-view="portrait"] #editor, .editor-frame[data-view="portrait"] #plain-editor { width: min(100%, 390px); height: min(844px, 62vh); min-height: 350px; margin: 0 auto; }
+.editor-frame[data-view="landscape"] #editor, .editor-frame[data-view="landscape"] #plain-editor { width: min(100%, 844px); height: min(390px, 62vh); min-height: 300px; margin: 0 auto; }
+.editor-frame[data-view="plain"] #editor, .editor-frame[data-view="plain"] #plain-editor { width: 100%; height: min(570px, 62vh); min-height: 350px; }
 #editor .monaco-editor { width: 100% !important; }
+#plain-editor .monaco-editor { width: 100% !important; }
 #disposed-menu { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px 12px; }
 #disposed-menu[hidden], #disposed-actions[hidden] { display: none; }
 #disposed-menu button { min-height: 36px; padding: 5px 10px; border: 1px solid var(--border-strong); border-radius: 7px; color: var(--ink); background: var(--surface-soft); cursor: pointer; font-size: .75rem; }
@@ -190,9 +202,16 @@ html[data-theme="dark"] .feature-shot img { filter: invert(.88) hue-rotate(180de
 
 @media (max-width: 700px) {
   .editor-controls { padding: 0 .55rem; }
+  .view-switch { display: none; }
   .phone-qr { display: none; }
   .phone-qr a { display: none; }
+  .editor-frame { width: 100%; border: 0; border-radius: 0; }
+  .editor-frame #editor { width: 100% !important; height: min(62vh, 570px) !important; min-height: 350px; }
 }
+
+html[data-mobile-demo] .view-switch, html[data-mobile-demo] .phone-qr { display: none; }
+html[data-mobile-demo] .editor-frame { width: 100%; border: 0; border-radius: 0; }
+html[data-mobile-demo] .editor-frame #editor { width: 100% !important; height: min(62vh, 570px) !important; min-height: 350px; }
 
 @media (max-width: 370px) {
   .brand-copy small { max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

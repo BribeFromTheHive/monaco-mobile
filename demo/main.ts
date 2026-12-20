@@ -22,10 +22,19 @@ const samples = {
 
 const exampleModes = { find: 'find', selection: 'select', ribbon: 'indent', app: 'edit' } as const;
 let editor: monaco.editor.IStandaloneCodeEditor;
+let mobileEditor: monaco.editor.IStandaloneCodeEditor;
+let plainEditor: monaco.editor.IStandaloneCodeEditor | undefined;
 let mobile: ReturnType<typeof attachMonacoMobile>;
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
-const mobileModeToggle = document.querySelector<HTMLInputElement>('#mobile-mode')!;
-let mobileModeEnabled = true;
+const editorFrame = document.querySelector<HTMLElement>('.editor-frame')!;
+const mobileDemo = navigator.maxTouchPoints > 0 || matchMedia('(max-width: 700px)').matches;
+if (mobileDemo) document.documentElement.dataset.mobileDemo = '';
+let activeView: 'portrait' | 'landscape' | 'plain' = 'portrait';
+let ribbonMode: keyof typeof exampleModes = 'find';
+let savedMobileState: { position: monaco.IPosition | null; selection: monaco.Selection | null; scrollTop: number; scrollLeft: number; find: string; replace: string } | undefined;
+window.demoEditorCreationCount = 0;
+window.demoAttachmentCount = 0;
+window.demoPlainEditorCreationCount = 0;
 const savedTheme = localStorage.getItem('monaco-mobile-demo-theme');
 let activeTheme: 'light' | 'dark' = savedTheme === 'light' || savedTheme === 'dark'
   ? savedTheme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -68,7 +77,7 @@ function getMobileOptions() {
       async writeText(text: string) { window.demoClipboard = text; },
     },
     customActions: () => [{ id: 'demo-rebuild-editor', label: 'Rebuild editor',
-      run: () => { mobile.dispose(); editor.dispose(); createEditor(); },
+      run: () => { mobile.dispose(); mobileEditor.dispose(); plainEditor?.dispose(); plainEditor = undefined; createEditor(); },
     }, { id: 'demo-dispose-editor', label: 'Dispose editor',
       isEnabled: () => Boolean(mount.querySelector('.monaco-editor')),
       run: (activeEditor: monaco.editor.IStandaloneCodeEditor) => activeEditor.dispose(),
@@ -84,13 +93,20 @@ function getMobileOptions() {
     editorActions: true,
   };
 }
+function attachMobile(target: monaco.editor.IStandaloneCodeEditor) {
+  window.demoAttachmentCount++;
+  return attachMonacoMobile(target, getMobileOptions());
+}
 
 function createEditor() {
   disposedMenu.hidden = true;
-  editor = monaco.editor.create(mount, { value: samples.find, language: 'typescript', theme: activeTheme === 'dark' ? 'vs-dark' : 'vs', automaticLayout: true,
+  mobileEditor = monaco.editor.create(mount, { value: samples.find, language: 'typescript', theme: activeTheme === 'dark' ? 'vs-dark' : 'vs', automaticLayout: true,
     minimap: { enabled: false }, quickSuggestions: { other: true, comments: false, strings: false }, suggestOnTriggerCharacters: true });
-  mobile = mobileModeEnabled ? attachMonacoMobile(editor, getMobileOptions()) : { dispose() {}, refresh() {}, showRibbon() {} };
+  window.demoEditorCreationCount++;
+  editor = mobileEditor;
+  mobile = attachMobile(mobileEditor);
   window.demoEditor = editor;
+  window.demoMobileEditor = mobileEditor;
   window.demoMonaco = monaco;
   window.demoMobile = mobile;
   window.demoMobileWithoutClipboard = () => {
@@ -98,7 +114,7 @@ function createEditor() {
     mobile = attachMonacoMobile(editor, { clipboard: {}, editorActions: false });
     window.demoMobile = mobile;
   };
-  editor.onDidDispose(showDisposedMenu);
+  mobileEditor.onDidDispose(showDisposedMenu);
 }
 disposedMainMenu.addEventListener('click', () => {
   const expanded = disposedMainMenu.getAttribute('aria-expanded') === 'true';
@@ -109,13 +125,65 @@ disposedRecreate.addEventListener('click', () => {
   if (!mount.querySelector('.monaco-editor')) createEditor();
 });
 createEditor();
-mobileModeToggle.addEventListener('change', () => {
-  mobileModeEnabled = mobileModeToggle.checked;
-  document.querySelector('.mode-switch-state')!.textContent = mobileModeEnabled ? 'Monaco Mobile' : 'Monaco';
-  mobile.dispose();
-  mobile = mobileModeEnabled ? attachMonacoMobile(editor, getMobileOptions()) : { dispose() {}, refresh() {}, showRibbon() {} };
-  window.demoMobile = mobile;
-  editor.layout();
+if (!mobileDemo) mobile.showRibbon();
+
+function setView(view: 'portrait' | 'landscape' | 'plain') {
+  if (mobileDemo) return;
+  if (view === 'plain' && !plainEditor) {
+    plainEditor = monaco.editor.create(document.querySelector<HTMLElement>('#plain-editor')!, {
+      model: mobileEditor.getModel(), theme: activeTheme === 'dark' ? 'vs-dark' : 'vs', automaticLayout: true,
+      minimap: { enabled: false }, quickSuggestions: { other: true, comments: false, strings: false }, suggestOnTriggerCharacters: true,
+    });
+    window.demoPlainEditorCreationCount++;
+  }
+  if (view === 'plain') {
+    savedMobileState = { position: mobileEditor.getPosition(), selection: mobileEditor.getSelection(),
+      scrollTop: mobileEditor.getScrollTop(), scrollLeft: mobileEditor.getScrollLeft(),
+      find: mount.querySelector<HTMLInputElement>('[data-testid="find-input"]')?.value ?? '',
+      replace: mount.querySelector<HTMLInputElement>('[data-testid="replace-input"]')?.value ?? '' };
+    document.querySelector<HTMLElement>('#editor')!.hidden = true;
+    document.querySelector<HTMLElement>('#plain-editor')!.hidden = false;
+    editor = plainEditor!;
+    if (savedMobileState?.position) editor.setPosition(savedMobileState.position);
+    if (savedMobileState?.selection) editor.setSelection(savedMobileState.selection);
+    if (savedMobileState) editor.setScrollPosition({ scrollTop: savedMobileState.scrollTop, scrollLeft: savedMobileState.scrollLeft });
+    mobile.dispose();
+  } else {
+    if (activeView === 'plain' && plainEditor) {
+      document.querySelector<HTMLElement>('#plain-editor')!.hidden = true;
+      document.querySelector<HTMLElement>('#editor')!.hidden = false;
+      editor = mobileEditor;
+      mobile = attachMobile(mobileEditor);
+      window.demoMobile = mobile;
+      mobile.showRibbon(ribbonMode);
+      if (savedMobileState?.find || savedMobileState?.replace) requestAnimationFrame(() => {
+        const find = mount.querySelector<HTMLInputElement>('[data-testid="find-input"]');
+        const replace = mount.querySelector<HTMLInputElement>('[data-testid="replace-input"]');
+        if (find) { find.value = savedMobileState!.find; find.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (replace) { replace.value = savedMobileState!.replace; replace.dispatchEvent(new Event('input', { bubbles: true })); }
+      });
+    }
+    editorFrame.dataset.orientation = view;
+    editorFrame.dataset.view = view;
+    mobile.refresh();
+  }
+  activeView = view;
+  editorFrame.dataset.view = view;
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  }
+  const rotate = document.querySelector<HTMLButtonElement>('#rotate-preview')!;
+  rotate.disabled = view === 'plain';
+  rotate.setAttribute('aria-label', `Rotate preview to ${view === 'portrait' ? 'landscape' : 'portrait'}`);
+  rotate.title = `Rotate preview to ${view === 'portrait' ? 'landscape' : 'portrait'}`;
+  window.demoEditor = editor;
+  requestAnimationFrame(() => editor.layout());
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+  button.addEventListener('click', () => setView(button.dataset.view as 'portrait' | 'landscape' | 'plain'));
+}
+document.querySelector<HTMLButtonElement>('#rotate-preview')!.addEventListener('click', () => {
+  setView(activeView === 'portrait' ? 'landscape' : 'portrait');
 });
 
 const editorCard = document.querySelector<HTMLElement>('[data-editor-card]')!;
@@ -156,7 +224,8 @@ function activateExample(example: keyof typeof samples) {
       : example === 'selection' ? 'TypeScript · Touch selection'
         : example === 'ribbon' ? 'TypeScript · Ribbon tools' : 'TypeScript · App setup';
   });
-  mobile.showRibbon(mode);
+  ribbonMode = mode;
+  if (activeView !== 'plain') mobile.showRibbon(mode);
   requestAnimationFrame(() => editor.layout());
 }
 
@@ -178,11 +247,15 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-open-ex
 declare global {
   interface Window {
     demoEditor: monaco.editor.IStandaloneCodeEditor;
+    demoMobileEditor: monaco.editor.IStandaloneCodeEditor;
     demoMonaco: typeof monaco;
     demoMobile: ReturnType<typeof attachMonacoMobile>;
     demoMobileWithoutClipboard: () => void;
     demoClipboard: string;
     demoWrapSelectionEnabled: boolean;
     demoWrapSelectionRuns: number;
+    demoEditorCreationCount: number;
+    demoAttachmentCount: number;
+    demoPlainEditorCreationCount: number;
   }
 }
