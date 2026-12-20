@@ -27,7 +27,9 @@ let plainEditor: monaco.editor.IStandaloneCodeEditor | undefined;
 let mobile: ReturnType<typeof attachMonacoMobile>;
 const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
 const editorFrame = document.querySelector<HTMLElement>('.editor-frame')!;
-const mobileDemo = navigator.maxTouchPoints > 0 || matchMedia('(max-width: 700px)').matches;
+const touchDevice = navigator.maxTouchPoints > 0;
+const tabletSizedTouchDevice = touchDevice && (screen.width <= 1200 || /iPad|Android/i.test(navigator.userAgent));
+const mobileDemo = matchMedia('(max-width: 700px)').matches || tabletSizedTouchDevice;
 if (mobileDemo) document.documentElement.dataset.mobileDemo = '';
 let activeView: 'portrait' | 'landscape' | 'plain' = 'portrait';
 let ribbonMode: keyof typeof exampleModes = 'find';
@@ -81,7 +83,7 @@ function getMobileOptions() {
     }, { id: 'demo-dispose-editor', label: 'Dispose editor',
       isEnabled: () => Boolean(mount.querySelector('.monaco-editor')),
       run: (activeEditor: monaco.editor.IStandaloneCodeEditor) => activeEditor.dispose(),
-    }, { id: 'demo-wrap-selection', label: 'Wrap selection',
+    }, { id: 'demo-wrap-selection', label: 'Wrap selection', placement: 'tools',
       isEnabled: () => window.demoWrapSelectionEnabled,
       run: (activeEditor: monaco.editor.IStandaloneCodeEditor, selection: monaco.Selection | null) => {
         window.demoWrapSelectionRuns++;
