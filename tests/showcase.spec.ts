@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
 
 const demoUrl = process.env.MONACO_MOBILE_DEMO_URL ?? 'http://127.0.0.1:4179/';
 
@@ -83,4 +87,82 @@ test('desktop rotates one mobile editor and keeps Plain Monaco independently unw
   expect(await desktop.evaluate(() => ({ creations: window.demoEditorCreationCount, plain: window.demoPlainEditorCreationCount,
     attachmentCount: window.demoAttachmentCount }))).toEqual({ creations: 1, plain: 1, attachmentCount: 2 });
   await context.close();
+});
+
+test('desktop mouse can select and wrap code in Monaco Mobile, then undo once', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
+  const desktop = await context.newPage();
+  await desktop.goto(demoUrl);
+  await desktop.locator('[data-example="ribbon"]').click();
+  const expression = 'true';
+  await expect.poll(() => desktop.evaluate((target) => [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+    .some((candidate) => (candidate.textContent ?? '').includes(target)), expression)).toBe(true);
+  const bounds = await desktop.evaluate((target) => {
+    const line = [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+      .find((candidate) => (candidate.textContent ?? '').includes(target));
+    if (!line) throw new Error('The rendered Blocks example is not visible.');
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    const text = nodes.map((node) => node.data).join('');
+    const start = text.indexOf(target);
+    const position = (index: number) => {
+      let offset = index;
+      for (const node of nodes) {
+        if (offset <= node.length) return { node, offset };
+        offset -= node.length;
+      }
+      throw new Error('Could not map target text to rendered nodes.');
+    };
+    const first = position(start);
+    const last = position(start + target.length);
+    const range = document.createRange();
+    range.setStart(first.node, first.offset);
+    range.setEnd(last.node, last.offset);
+    const rects = range.getClientRects();
+    return { start: rects[0].toJSON(), end: rects[rects.length - 1].toJSON() };
+  }, expression);
+  await desktop.mouse.click(bounds.start.left + 1, bounds.start.top + bounds.start.height / 2);
+  await desktop.mouse.move(bounds.start.left + 1, bounds.start.top + bounds.start.height / 2);
+  await desktop.mouse.down();
+  await desktop.mouse.move(bounds.end.right - 1, bounds.end.top + bounds.end.height / 2);
+  await desktop.mouse.up();
+  await expect.poll(() => desktop.evaluate(() => {
+    const selection = window.demoEditor.getSelection();
+    return selection ? window.demoEditor.getModel()?.getValueInRange(selection) : '';
+  })).toBe(expression);
+  await desktop.getByRole('tab', { name: 'Tools' }).click();
+  await desktop.evaluate(() => { window.demoWrapSelectionEnabled = true; window.demoMobile.refresh(); });
+  await desktop.getByRole('button', { name: 'Wrap selection' }).click();
+  await expect.poll(() => desktop.evaluate(() => window.demoWrapSelectionRuns)).toBe(1);
+  await expect.poll(() => desktop.evaluate(() => window.demoEditor.getValue().includes('(true)'))).toBe(true);
+  await desktop.keyboard.press('Control+z');
+  await expect.poll(() => desktop.evaluate(() => window.demoEditor.getValue())).not.toContain('(true)');
+  await context.close();
+});
+
+test('phone QR decodes to the exact Pages URL and leaves desktop navigation', async ({ browser }) => {
+  const expectedUrl = 'https://bribefromthehive.github.io/monaco-mobile/';
+  const png = PNG.sync.read(readFileSync(fileURLToPath(new URL('../demo/public/phone-qr.png', import.meta.url))));
+  const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  expect(decoded?.data).toBe(expectedUrl);
+
+  const desktopContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, hasTouch: false });
+  const desktop = await desktopContext.newPage();
+  await desktop.goto(demoUrl);
+  await expect(desktop.locator('.phone-qr')).toBeVisible();
+  await expect(desktop.getByRole('link', { name: 'Open Monaco Mobile demo on a phone' })).toHaveAttribute('href', expectedUrl);
+  const initialTheme = await desktop.locator('html').getAttribute('data-theme');
+  await desktop.locator('#theme-toggle').click();
+  await expect(desktop.locator('html')).not.toHaveAttribute('data-theme', initialTheme!);
+  await expect(desktop.locator('.phone-qr')).toBeVisible();
+  await desktopContext.close();
+
+  const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const phone = await phoneContext.newPage();
+  await phone.goto(demoUrl);
+  await expect(phone.locator('.phone-qr')).toBeHidden();
+  await expect(phone.locator('.phone-qr a')).toBeHidden();
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await phoneContext.close();
 });

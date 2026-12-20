@@ -71,4 +71,31 @@ npm pack --dry-run
 
 The Playwright demo checks both supported mobile projects (iPhone WebKit and Pixel Chromium), including ribbon modes, selection movement and handles, indentation, Find/Replace, host actions, provider-dependent Rename Symbol, clipboard behavior, and cleanup. A desktop pointer test checks that desktop right-click does not open the mobile ribbon. Emulated mobile projects do not replace physical-device checks for software-keyboard visibility and native selection behavior.
 
+## Monaco compatibility
+
+The package is built and consumed from its packed tarball in the CI compatibility matrix. The browser rows below are Playwright emulation, not real devices; physical iPhone and Android behavior remains unverified.
+
+| Resolved Monaco | Browser engines | Device target | Result |
+| --- | --- | --- | --- |
+| 0.44.0 (minimum peer) | WebKit, Chromium | iPhone / Pixel emulation | Build and packed-consumer suite passed locally |
+| 0.52.0 (development pin) | WebKit, Chromium | iPhone / Pixel emulation | Build and packed-consumer suite passed locally |
+| 0.58.0 (latest stable in peer range, checked 2026-12-20) | WebKit, Chromium | iPhone / Pixel emulation | Build and packed-consumer suite passed locally |
+
+The packed-consumer suite imports `monaco-mobile` and `monaco-mobile/style.css`, creates an editor in an arbitrary-ID host, checks touch selection, Find, a host action, disposal, and reattachment, and fails on page errors. Reproduce one matrix row with:
+
+```sh
+npm ci
+npm install --no-save --package-lock=false monaco-editor@0.44.0
+npm run build
+npm pack
+npm install --no-save --package-lock=false ./monaco-mobile-0.5.8.tgz
+npm run test:consumer
+```
+
+Change `0.44.0` to `0.52.0` or `0.58.0` to reproduce the other rows. The compatibility workflow prints the exact installed version and does not update the normal lockfile.
+
+## Selection replay coverage
+
+The seeded touch replay uses WebKit and Chromium emulation and includes a 15 px painted-stem sensitivity check. A WebKit run reproduced stale tap state after a ribbon change and blur: the next double tap was expected to select `greet` but returned an empty selection. Resetting the tap sequence at ribbon and outside interactions makes that replay pass. Chromium verifies the initial selection and sensitivity check, but its full ribbon/blur replay remains unverified because Playwright reports that the mobile ribbon tab is intercepted by the example panel. Find is covered elsewhere, but not in this continuous replay. Touch drags of both handles, a native touch-pan gesture, and real-device behavior also remain unverified. Failure artifacts include the seed, action sequence, first failure state, screenshots, and Playwright trace.
+
 MIT licensed.

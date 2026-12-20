@@ -6,6 +6,32 @@ on:
     branches: [master]
 
 jobs:
+  monaco-compatibility:
+    name: Monaco ${{ matrix.monaco }} consumer
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        monaco: ['0.44.0', '0.52.0', '0.58.0']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false monaco-editor@${{ matrix.monaco }}
+      - name: Report resolved Monaco version
+        run: node -p "require('./node_modules/monaco-editor/package.json').version"
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run build
+      - name: Pack and install the public package
+        shell: bash
+        run: |
+          package_file="$(npm pack --silent)"
+          npm install --no-save --package-lock=false "./$package_file"
+      - run: npm run test:consumer -- --workers=1
+
   verify:
     runs-on: ubuntu-latest
     steps:

@@ -25,11 +25,14 @@
     "build": "tsc -p tsconfig.json && node scripts/copy-css.mjs",
     "build:demo": "vite build --config demo/vite.config.ts",
     "demo": "vite --config demo/vite.config.ts --host 127.0.0.1",
-    "test:e2e": "playwright test --config playwright.config.ts"
+    "test:e2e": "playwright test --config playwright.config.ts",
+    "test:consumer": "playwright test --config playwright.consumer.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
+    "jsqr": "^1.4.0",
     "monaco-editor": "0.52.0",
+    "pngjs": "^7.0.0",
     "typescript": "^5.6.3",
     "vite": "4.5.14"
   },
