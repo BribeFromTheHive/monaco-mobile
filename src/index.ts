@@ -1229,6 +1229,21 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         viewport.appendChild(content);
         viewport.scrollLeft = ribbonScrollLeft;
         modeBar.appendChild(modeTabs);
+        const enableTrackpadRibbonScroll = (scroller: HTMLElement) => {
+            scroller.addEventListener('wheel', (event) => {
+                if (scroller.scrollWidth <= scroller.clientWidth) return;
+                // Some trackpads and mouse wheels report a horizontal gesture as deltaY
+                // (or as Shift+wheel). Route that input to the ribbon's horizontal lane.
+                const delta = event.deltaX || event.deltaY;
+                if (!delta) return;
+                const next = Math.max(0, Math.min(scroller.scrollWidth - scroller.clientWidth, scroller.scrollLeft + delta));
+                if (next === scroller.scrollLeft) return;
+                event.preventDefault();
+                scroller.scrollLeft = next;
+            }, { passive: false });
+        };
+        enableTrackpadRibbonScroll(modeTabs);
+        enableTrackpadRibbonScroll(viewport);
         modeTabs.addEventListener('scroll', () => { ribbonTabsScrollLeft = modeTabs.scrollLeft; }, { passive: true });
         const more = addButton(modeBar, moreExpanded ? 'Less' : 'Main menu', () => {
             moreExpanded = !moreExpanded;
