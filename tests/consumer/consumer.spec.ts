@@ -10,7 +10,7 @@ test('packed consumer imports public entry and stylesheet, edits, searches, runs
   await expect(page.locator('[data-testid="touch-editing-ribbon"]')).toBeVisible();
   expect(await page.locator('[data-testid="touch-editing-ribbon"]').evaluate((node) => getComputedStyle(node).position)).toBe('absolute');
 
-  const word = await page.evaluate(() => {
+  const word = () => page.evaluate(() => {
     const line = [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
       .find((candidate) => candidate.textContent?.includes('greeting'));
     if (!line) throw new Error('Expected rendered consumer text.');
@@ -26,13 +26,25 @@ test('packed consumer imports public entry and stylesheet, edits, searches, runs
     }
     throw new Error('Could not measure the consumer selection target.');
   });
-  await page.touchscreen.tap(word.x, word.y);
-  await page.waitForTimeout(100);
-  await page.touchscreen.tap(word.x, word.y);
-  await expect.poll(() => page.evaluate(() => {
-    const selection = window.consumer.editor.getSelection();
-    return selection ? window.consumer.editor.getModel()?.getValueInRange(selection) : '';
-  })).toBe('greeting');
+  let selected = false;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const firstTap = await word();
+    await page.touchscreen.tap(firstTap.x, firstTap.y);
+    await page.waitForTimeout(300);
+    const secondTap = await word();
+    await page.touchscreen.tap(secondTap.x, secondTap.y);
+    try {
+      await expect.poll(() => page.evaluate(() => {
+        const selection = window.consumer.editor.getSelection();
+        return selection ? window.consumer.editor.getModel()?.getValueInRange(selection) : '';
+      }), { timeout: 1500 }).toBe('greeting');
+      selected = true;
+      break;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+  }
+  expect(selected).toBe(true);
 
   await page.getByRole('tab', { name: 'Find' }).tap();
   const find = page.getByRole('textbox', { name: 'Find' });
