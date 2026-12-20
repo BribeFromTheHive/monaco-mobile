@@ -484,7 +484,7 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         getDomNode: () => touchMenu,
         getPosition: () => ({ preference: manuallyHidden || autoHidden
             ? topRightCornerPreference
-            : { top: 0, left: 0 } }),
+            : 2 as monacoEditor.OverlayWidgetPositionPreference }),
     };
     const seedFindFromSelection = () => {
         const model = editor.getModel();
@@ -1608,6 +1608,11 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
     };
     const dismissOutsideTarget = (target: Element | null) => {
         if (target?.closest('.monaco-mobile-ribbon, .touch-selection-handle, .find-widget')) return;
+        // A ribbon transition or outside interaction breaks a consecutive
+        // editor-tap sequence; otherwise the next deliberate double tap can
+        // inherit a stale count and select a line instead of a word.
+        tapSequence = null;
+        ribbonExpandTap = null;
         hideMenu();
         // The outside handler belongs to this editor instance only. A host may
         // mount Monaco anywhere (including multiple editors on one page).
@@ -1731,6 +1736,8 @@ export function attachMonacoMobile(editor: Editor, options: MonacoMobileOptions 
         // selection, but never leave its touch handles floating over Find or
         // another ribbon control.
         showHandles(false);
+        tapSequence = null;
+        ribbonExpandTap = null;
         outsideDismissed = false;
         if (!autoHidden) return;
         autoHidden = false;

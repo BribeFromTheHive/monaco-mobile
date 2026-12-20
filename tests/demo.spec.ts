@@ -2931,6 +2931,86 @@ test('real mobile touch selection keeps visible handle pseudo-elements on render
   await assertRenderedBoundaries('after wide mobile viewport resize');
 });
 
+test('continuous seeded touch replay keeps selection handles aligned across ribbon and blur', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  const seed = 20261220;
+  const actions: string[] = [];
+  const replay = async () => {
+    await page.goto(demoUrl);
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+      .some((candidate) => candidate.textContent?.includes('greet')))).toBe(true);
+    const targetCenter = () => page.evaluate(() => {
+      const line = [...document.querySelectorAll<HTMLElement>('#editor .view-line')]
+        .find((candidate) => candidate.textContent?.includes('greet'));
+      if (!line) throw new Error('Replay target is missing from rendered Monaco text.');
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        const index = node.data.indexOf('greet');
+        if (index >= 0) {
+          const range = document.createRange(); range.setStart(node, index); range.setEnd(node, index + 5);
+          const rect = range.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        }
+      }
+      throw new Error('Replay target has no rendered text node.');
+    });
+    const tapWord = async (label: string) => {
+      const point = await targetCenter();
+      actions.push(label);
+      await page.touchscreen.tap(point.x, point.y);
+      await page.waitForTimeout(250);
+      await page.touchscreen.tap(point.x, point.y);
+      await expect.poll(() => page.evaluate(() => {
+        const selection = window.demoEditor.getSelection();
+        return selection ? window.demoEditor.getModel()?.getValueInRange(selection) : '';
+      })).toBe('greet');
+      const geometry = await getVisibleHandleGeometry(page);
+      expect(Math.abs(geometry.start.stem.centerX - geometry.textStart.left)).toBeLessThan(2);
+      expect(Math.abs(geometry.end.stem.centerX - geometry.textEnd.right)).toBeLessThan(2);
+    };
+    await tapWord('initial double tap');
+    const aligned = await getVisibleHandleGeometry(page);
+    await page.evaluate(() => {
+      const fault = document.createElement('style'); fault.id = 'temporary-painted-stem-fault';
+      fault.textContent = '[data-testid="touch-selection-handle-start"]::after { left: 36px !important; }';
+      document.head.appendChild(fault);
+    });
+    const faulted = await getVisibleHandleGeometry(page);
+    const drift = Math.abs(faulted.start.stem.centerX - faulted.textStart.left);
+    expect(drift).toBeGreaterThanOrEqual(14);
+    expect(() => expect(drift).toBeLessThan(2)).toThrow();
+    await page.locator('#temporary-painted-stem-fault').evaluate((node) => node.remove());
+    const restored = await getVisibleHandleGeometry(page);
+    expect(Math.abs(restored.start.stem.centerX - restored.textStart.left)).toBeLessThan(2);
+    expect(Math.abs(aligned.start.stem.centerX - aligned.textStart.left)).toBeLessThan(2);
+    if (testInfo.project.name.includes('WebKit')) {
+      await page.getByRole('tab', { name: 'Blocks' }).tap(); actions.push('switch Blocks');
+      await expect.poll(() => page.evaluate(() => {
+        const selection = window.demoEditor.getSelection();
+        return selection ? window.demoEditor.getModel()?.getValueInRange(selection) : '';
+      })).toBe('greet');
+      await page.locator('body').tap({ position: { x: 8, y: 8 } }); actions.push('blur editor');
+      await tapWord('return and double tap');
+    } else {
+      actions.push('Chromium continuous tab/blur step unavailable: the prior run reported an example-panel hit-test interception');
+    }
+    await page.screenshot({ path: testInfo.outputPath('seeded-touch-replay-final.png') });
+  };
+  try {
+    await replay();
+  } catch (error) {
+    let diagnostics: Record<string, unknown> = { seed, actions, viewport: page.viewportSize() };
+    try { diagnostics = { ...diagnostics, focus: await page.evaluate(() => ({ tag: document.activeElement?.tagName,
+      label: document.activeElement?.getAttribute('aria-label') })), selection: await page.evaluate(() => {
+        const selection = window.demoEditor?.getSelection(); return selection?.toJSON();
+      }), ribbon: await page.locator('[data-testid="touch-editing-ribbon"]').boundingBox() }; } catch { /* Browser may be closed by Playwright's timeout. */ }
+    await testInfo.attach('touch-replay-diagnostics', { body: JSON.stringify(diagnostics, null, 2), contentType: 'application/json' });
+    try { await testInfo.attach('touch-replay-before-failure', { body: await page.screenshot(), contentType: 'image/png' }); } catch { /* Best effort when the browser timed out. */ }
+    throw error;
+  }
+});
+
 test('selection handles follow text inside a CSS-scaled editor shell with fixed overflow widgets', async ({ page }) => {
   await page.goto(demoUrl);
   await dispatchContextMenuForSelection(page, 3, 7, 3, 12);
